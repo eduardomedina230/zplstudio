@@ -101,7 +101,6 @@ type Label struct {
 	LabelLength int
 	HomeX       int
 	HomeY       int
-	Reverse     bool
 	Elements    []Element
 }
 

@@ -129,11 +129,32 @@ func TestPrintWidthAndLength(t *testing.T) {
 	}
 }
 
-func TestLabelReverse(t *testing.T) {
-	on := Parse("^XA^LRY^XZ")
-	off := Parse("^XA^LRY^LRN^XZ")
-	if !on.Labels[0].Reverse || off.Labels[0].Reverse {
-		t.Fatalf("on %+v off %+v", on.Labels[0].Reverse, off.Labels[0].Reverse)
+func TestLabelReverseAppliesToLaterFields(t *testing.T) {
+	res := Parse("^XA^FO0,0^GB5,5^FS^LRY^FO0,0^GB5,5^FS^LR^FO0,0^GB5,5^FS^LRN^FO0,0^GB5,5^FS^XZ" +
+		"^XA^LRY^XZ^XA^FO0,0^GB5,5^FS^XZ")
+	got := []bool{}
+	for _, label := range res.Labels {
+		for _, el := range label.Elements {
+			got = append(got, el.Reverse)
+		}
+	}
+	want := []bool{false, true, true, false, true}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("reverse per field: got %v, want %v", got, want)
+	}
+}
+
+func TestFieldMultipleOriginUsesFirstPair(t *testing.T) {
+	res := Parse("^XA^FO1,1^FM18,215^BCN,50^FD123^FS^FM40,50,e,e^GB5,5^FS^XZ")
+	els := res.Labels[0].Elements
+	if len(els) != 2 || els[0].X != 18 || els[0].Y != 215 || els[1].X != 40 || els[1].Y != 50 {
+		t.Fatalf("elements: %+v", els)
+	}
+	if hasWarning(res, "unsupported") {
+		t.Fatalf("^FM should be supported: %+v", res.Warnings)
+	}
+	if !hasWarning(res, "only the first ^FM origin") {
+		t.Fatalf("expected a warning for the extra ^FM pairs: %+v", res.Warnings)
 	}
 }
 

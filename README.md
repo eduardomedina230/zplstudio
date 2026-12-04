@@ -79,7 +79,7 @@ v0.1 renders text, boxes, circles, diagonals, Code 128, Code 39, EAN-13, QR, and
 | `^XA` `^XZ` `^FO` `^FT` `^FD` `^FS` `^FH` `^FR` `^FB` | supported |
 | `^FW` `^LH` `^LR` `^PW` `^LL` `^FX` `^CC` `~CC` `^CT` `~CT` | supported |
 | `^GB` `^GC` `^GD` | supported |
-| `^CI` `^CF` `^A0` `^A@` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` | partial |
+| `^FM` `^CI` `^CF` `^A0` `^A@` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` | partial |
 | DataMatrix, PDF417, MaxiCode, `~DG` / `^XG` | planned |
 
 Details and the limits of each partial command are in [docs/supported-commands.md](docs/supported-commands.md).
