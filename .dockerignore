@@ -1,0 +1,10 @@
+.git
+.github
+.tools
+bin
+dist
+testdata
+docs
+*.md
+zplstudio
+coverage.out

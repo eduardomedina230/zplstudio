@@ -1,0 +1,38 @@
+version: 2
+
+project_name: zplstudio
+
+builds:
+  - id: zplstudio
+    main: ./cmd/zplstudio
+    binary: zplstudio
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: darwin
+        goarch: amd64
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/eduardomedina230/zplstudio/internal/version.Version={{ .Version }}
+    flags:
+      - -trimpath
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
