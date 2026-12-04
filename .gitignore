@@ -26,6 +26,13 @@ profile.cov
 go.work
 go.work.sum
 
+# Local toolchain and build output
+.tools/
+/zplstudio
+/bin/
+/dist/
+coverage.out
+
 # env file
 .env
 
