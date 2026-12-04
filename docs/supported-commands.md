@@ -16,7 +16,7 @@ Unknown commands never abort the label. A warning is `{command, position, messag
 | `^PW` | supported | Print width in dots. Non-positive values warn and keep the previous width. |
 | `^LL` | supported | Label length in dots. Same rule as `^PW`. |
 | `^LH` | supported | Label home. Added to later field origins. |
-| `^LR` | supported | `Y` or an empty parameter reverses the finished label. |
+| `^LR` | supported | `Y` or an empty parameter acts like `^FR` on the current field and every later one, until `^LRN`. Fields drawn before it are not inverted, so text followed by `^LRY` and a filled `^GB` comes out white on black. |
 | `^FX` | supported | Comment. Ignored. |
 | `^CI` | partial | `28` selects UTF-8, so á, é, and ñ in the source render as themselves. Any other value is treated as ISO-8859-1. Named code pages are planned. |
 | `^CC` `~CC` `^CT` `~CT` | supported | Change the caret or tilde prefix to one byte. The new character is stored and later commands use it. A missing character warns. |
@@ -28,10 +28,11 @@ Printer state (`^PW`, `^LL`, `^LH`, `^CF`, `^BY`, `^FW`, `^CI`, `^LR`) carries f
 | Command | Status | Notes |
 | --- | --- | --- |
 | `^FO` | supported | Field origin `x,y`. A third alignment parameter is parsed and not applied. |
+| `^FM` | partial | Multiple field origin. The first `x,y` pair is used like `^FO` for any field; further pairs (meant for PDF417 symbols that span several places) warn and are ignored. |
 | `^FT` | supported | For text and barcodes, the point is the baseline-left or the bottom row, then rotation is applied around it. For boxes, circles, diagonals, and graphics, `y` is the bottom row of an unrotated element. |
 | `^FD` `^FS` | supported | Field data runs until `^FS`. Only a trailing CR or LF is trimmed. A second `^FD` in the same field warns and replaces the data. |
 | `^FH` | supported | Hex escapes. The default indicator is `_`, so `_C3_A9` is UTF-8 é when `^CI28` is active. The indicator can be changed. |
-| `^FR` | supported | Reverse print. Non-transparent pixels of the field are XOR-ed onto the label. |
+| `^FR` | supported | Reverse print. The dots the field prints are XOR-ed onto the label; its white pixels (bar spaces, quiet zones, 0 bits of `^GF`) leave the label unchanged. |
 | `^FB` | supported | Block `width,maxLines,lineSpacing,justification,hangingIndent`. Justification is `L`, `C`, `R`, `J` (and `0`, `1`, `2`). `\&` and newlines break lines. A non-positive width warns and is ignored. |
 | `^FW` | partial | Default field orientation `N`, `R`, `I`, or `B`. The justification parameter is parsed and is not used as a layout default. |
 | `^CF` | partial | Default font id, height, and width. Every font id uses the same embedded face. |

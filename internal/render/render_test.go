@@ -32,10 +32,30 @@ func TestReversePrintXORs(t *testing.T) {
 	}
 }
 
-func TestLabelReverse(t *testing.T) {
-	img := mustOne(t, "^XA^PW8^LL8^LRY^XZ")
-	if !blackAt(img, 0, 0) || !blackAt(img, 7, 7) {
-		t.Fatal("label reverse should paint the page black")
+func TestReverseBarcodeLeavesSpacesAlone(t *testing.T) {
+	normal := mustOne(t, "^XA^PW300^LL60^BY2^FO0,0^BCN,50,N^FD12345678^FS^XZ")
+	reversed := mustOne(t, "^XA^PW300^LL60^BY2^FO0,0^FR^BCN,50,N^FD12345678^FS^XZ")
+	if countBlack(normal) == 0 || countBlack(normal) != countBlack(reversed) {
+		t.Fatalf("a reversed barcode on white should print the same bars: %d vs %d dots",
+			countBlack(normal), countBlack(reversed))
+	}
+	if blackAt(reversed, 1, 1) {
+		t.Fatal("the quiet zone of a reversed barcode must stay white")
+	}
+}
+
+// The usual banner idiom: draw text, then ^LRY and a filled box over it, so
+// the text comes out white on black. Only fields after ^LR are reversed.
+func TestLabelReverseMakesWhiteOnBlackBanner(t *testing.T) {
+	img := mustOne(t, "^XA^PW40^LL20^FO0,0^GB10,10,10^FS^LRY^FO0,0^GB30,10,10^FS^XZ")
+	if blackAt(img, 5, 5) {
+		t.Fatal("ink under the reversed box should turn white")
+	}
+	if !blackAt(img, 20, 5) {
+		t.Fatal("the reversed box should be black where the label was white")
+	}
+	if blackAt(img, 5, 15) || blackAt(img, 39, 19) {
+		t.Fatal("^LR must not invert the rest of the label")
 	}
 }
 

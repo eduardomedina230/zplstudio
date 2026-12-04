@@ -64,7 +64,7 @@ type parser struct {
 	ratio        float64
 	barH         int
 	ci           int
-	labelReverse bool
+	labelReverse bool // ^LR: reverse every field until ^LRN
 
 	originX, originY int
 	typeset          bool
@@ -125,6 +125,8 @@ func (p *parser) dispatch(tok token, name string) {
 		p.cmdOrigin(tok, false)
 	case "FT":
 		p.cmdOrigin(tok, true)
+	case "FM":
+		p.cmdFM(tok, name)
 	case "FD":
 		p.cmdFD(tok)
 	case "FS":
@@ -206,7 +208,6 @@ func (p *parser) closeLabel() {
 	p.label.LabelLength = p.ll
 	p.label.HomeX = p.homeX
 	p.label.HomeY = p.homeY
-	p.label.Reverse = p.labelReverse
 	p.res.Labels = append(p.res.Labels, p.label)
 	p.label = model.Label{}
 	p.inLabel = false
@@ -365,6 +366,31 @@ func (p *parser) cmdLH(tok token) {
 	p.homeY = y
 }
 
+// cmdFM handles ^FM, the multiple field origin locations meant for
+// PDF417 and MicroPDF417 symbols that span several places. Label generators
+// also use it as a plain origin for other fields, so the first x,y pair is
+// taken as a ^FO; any further pairs are reported and ignored.
+func (p *parser) cmdFM(tok token, name string) {
+	sc := p.scan(tok)
+	x, xOK := sc.integer()
+	y, yOK := sc.integer()
+	if !xOK {
+		x = 0
+	}
+	if !yOK {
+		y = 0
+	}
+	if !sc.empty() {
+		p.warn(name, tok.pos, "only the first ^FM origin is used; the other locations were ignored")
+	}
+	p.originX = x
+	p.originY = y
+	p.typeset = false
+}
+
+// cmdLR sets label reverse print. As on a Zebra printer it acts like ^FR on
+// the current field and every later one, across labels, until ^LRN; it does
+// not invert fields drawn before it.
 func (p *parser) cmdLR(tok token) {
 	sc := p.scan(tok)
 	if sc.empty() {
@@ -706,7 +732,7 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		X:        p.originX + p.homeX,
 		Y:        p.originY + p.homeY,
 		Typeset:  p.typeset,
-		Reverse:  p.reverse,
+		Reverse:  p.reverse || p.labelReverse,
 		Command:  p.fieldCommand,
 		Position: p.fieldPos,
 	}

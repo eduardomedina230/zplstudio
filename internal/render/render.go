@@ -112,9 +112,6 @@ func renderLabel(ctx context.Context, label model.Label, opt Options) (*image.Pa
 		}
 		warnings = append(warnings, drawElement(canvas, el)...)
 	}
-	if label.Reverse {
-		invert(canvas)
-	}
 	return canvas, warnings, nil
 }
 
@@ -261,6 +258,12 @@ func paint(dst *image.Paletted, x, y int, pix byte, reverse bool) {
 		return
 	}
 	if reverse {
+		// Reverse print flips only the dots the field prints. Its white
+		// pixels (bar spaces, quiet zones, 0 bits of ^GF) print nothing,
+		// so they leave the label as it is.
+		if pix != pixBlack {
+			return
+		}
 		if dst.ColorIndexAt(x, y) == 0 {
 			dst.SetColorIndex(x, y, 1)
 		} else {
@@ -350,19 +353,6 @@ func rotateSprite(src *image.Paletted, o model.Orientation) *image.Paletted {
 		return dst
 	default:
 		return src
-	}
-}
-
-func invert(img *image.Paletted) {
-	b := img.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			if img.ColorIndexAt(x, y) == 0 {
-				img.SetColorIndex(x, y, 1)
-			} else {
-				img.SetColorIndex(x, y, 0)
-			}
-		}
 	}
 }
 
