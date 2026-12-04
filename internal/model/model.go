@@ -69,6 +69,7 @@ type Element struct {
 	Position int
 
 	Text       string
+	FontID     string
 	FontHeight int
 	FontWidth  int
 	Block      *FieldBlock

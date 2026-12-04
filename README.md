@@ -74,12 +74,14 @@ The full contract is in [docs/api.md](docs/api.md).
 
 v0.1 renders text, boxes, circles, diagonals, Code 128, Code 39, EAN-13, QR, and `^GF` graphics (ASCII hex, the `G`–`z` compression shorthand, and Z64). Characters such as á, é, and ñ work with `^CI28` or with `^FH` hex escapes.
 
+Font 0 is ZPL Studio Condensed, built from Barlow Condensed Bold (OFL). Its advance widths are calibrated so a line occupies about the same space as font 0 on a Zebra. The letterforms are not the printer's typeface. Fonts A–H use the monospaced cell sizes from the ZPL manual.
+
 | Command | Status |
 | --- | --- |
 | `^XA` `^XZ` `^FO` `^FT` `^FD` `^FS` `^FH` `^FR` `^FB` | supported |
 | `^FW` `^LH` `^LR` `^PW` `^LL` `^FX` `^CC` `~CC` `^CT` `~CT` | supported |
 | `^GB` `^GC` `^GD` | supported |
-| `^FM` `^CI` `^CF` `^A0` `^A@` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` | partial |
+| `^FM` `^CI` `^CF` `^A0` `^A@` `^AA`–`^AH` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` | partial |
 | DataMatrix, PDF417, MaxiCode, `~DG` / `^XG` | planned |
 
 Details and the limits of each partial command are in [docs/supported-commands.md](docs/supported-commands.md).

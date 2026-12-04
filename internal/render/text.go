@@ -6,29 +6,13 @@ import (
 	"image/draw"
 	"math"
 	"strings"
-	"sync"
 
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 
 	"github.com/eduardomedina230/zplstudio/internal/model"
 )
-
-var (
-	fontOnce sync.Once
-	embedded *opentype.Font
-	embedErr error
-	faceMu   sync.Mutex
-)
-
-func loadFont() (*opentype.Font, error) {
-	fontOnce.Do(func() {
-		embedded, embedErr = opentype.Parse(goregular.TTF)
-	})
-	return embedded, embedErr
-}
 
 func withFace(px float64, fn func(font.Face) error) error {
 	fnt, err := loadFont()
@@ -65,34 +49,13 @@ func drawText(dst *image.Paletted, el model.Element) []model.Warning {
 	if el.Text == "" {
 		return nil
 	}
-	px := float64(el.FontHeight)
-	if px < 1 {
-		px = float64(defaultFontPx)
-	}
-	scaleX := 1.0
-	if el.FontWidth > 0 && el.FontHeight > 0 {
-		scaleX = float64(el.FontWidth) / float64(el.FontHeight)
-	}
-	var warnings []model.Warning
-	if el.FontHeight > 2000 {
-		warnings = append(warnings, model.Warning{
-			Command:  el.Command,
-			Position: el.Position,
-			Message:  "font height was capped at 2000 dots",
-		})
-	}
-	measure := func(s string) int {
-		n, err := measureString(px, scaleX, s)
-		if err != nil {
-			return len([]rune(s)) * int(px)
-		}
-		return n
-	}
+	st, warnings := newStyle(el)
+	measure := st.measure
 	lines := wrapElement(el, measure)
 	sprites := make([]*image.Paletted, len(lines))
 	baselines := make([]int, len(lines))
 	for i, line := range lines {
-		img, base, err := rasterLine(px, scaleX, line)
+		img, base, err := st.raster(line)
 		if err != nil {
 			warnings = append(warnings, model.Warning{
 				Command: el.Command, Position: el.Position, Message: "text face could not be loaded",
@@ -102,7 +65,7 @@ func drawText(dst *image.Paletted, el model.Element) []model.Warning {
 		sprites[i] = img
 		baselines[i] = base
 	}
-	block, anchorY := composeLines(el, lines, sprites, baselines, measure)
+	block, anchorY := composeLines(el, lines, sprites, baselines, st)
 	placeField(dst, el, block, 0, anchorY)
 	return warnings
 }
@@ -218,7 +181,7 @@ func lastSpace(rs []rune) int {
 	return -1
 }
 
-func composeLines(el model.Element, texts []string, sprites []*image.Paletted, baselines []int, measure func(string) int) (*image.Paletted, int) {
+func composeLines(el model.Element, texts []string, sprites []*image.Paletted, baselines []int, st textStyle) (*image.Paletted, int) {
 	if len(sprites) == 0 {
 		return newSprite(1, 1), 0
 	}
@@ -260,7 +223,7 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 		}
 		last := i == n-1
 		if justify == model.JustifyJustified && !last && el.Block != nil {
-			if drawJustified(img, texts[i], x0, y, avail, float64(el.FontHeight), scaleOf(el), measure) {
+			if drawJustified(img, texts[i], x0, y, avail, st) {
 				continue
 			}
 		}
@@ -285,14 +248,7 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 	return img, anchor
 }
 
-func scaleOf(el model.Element) float64 {
-	if el.FontWidth > 0 && el.FontHeight > 0 {
-		return float64(el.FontWidth) / float64(el.FontHeight)
-	}
-	return 1
-}
-
-func drawJustified(dst *image.Paletted, text string, x0, y, avail int, px, scaleX float64, measure func(string) int) bool {
+func drawJustified(dst *image.Paletted, text string, x0, y, avail int, st textStyle) bool {
 	words := strings.Fields(text)
 	if len(words) < 2 {
 		return false
@@ -300,17 +256,17 @@ func drawJustified(dst *image.Paletted, text string, x0, y, avail int, px, scale
 	wordW := make([]int, len(words))
 	sum := 0
 	for i, w := range words {
-		wordW[i] = measure(w)
+		wordW[i] = st.measure(w)
 		sum += wordW[i]
 	}
 	gaps := len(words) - 1
-	spaceW := measure(" ")
+	spaceW := st.measure(" ")
 	extra := max(avail-(sum+gaps*spaceW), 0)
 	base := extra / gaps
 	rem := extra % gaps
 	x := x0
 	for i, w := range words {
-		img, _, err := rasterLine(px, scaleX, w)
+		img, _, err := st.raster(w)
 		if err != nil {
 			return false
 		}
@@ -326,6 +282,51 @@ func drawJustified(dst *image.Paletted, text string, x0, y, avail int, px, scale
 	return true
 }
 
+func (st textStyle) raster(text string) (*image.Paletted, int, error) {
+	if st.mono {
+		return rasterMono(st.cellH, st.cellW, text)
+	}
+	return rasterLine(st.em, st.scaleX, text)
+}
+
+func rasterMono(cellH, cellW int, text string) (*image.Paletted, int, error) {
+	if cellW < 1 {
+		cellW = 1
+	}
+	if cellH < 1 {
+		cellH = 1
+	}
+	rs := []rune(text)
+	if len(rs) == 0 {
+		return newSprite(1, cellH), 0, nil
+	}
+	var img *image.Paletted
+	var baseline int
+	err := withFace(emForCell(float64(cellH)), func(face font.Face) error {
+		metrics := face.Metrics()
+		ascent := metrics.Ascent.Round()
+		descent := metrics.Descent.Round()
+		if ascent < 1 {
+			ascent = 1
+		}
+		if descent < 0 {
+			descent = 0
+		}
+		height := ascent + descent
+		img = newSprite(cellW*len(rs), height)
+		baseline = ascent
+		for i, r := range rs {
+			glyph, _ := rasterFace(face, 1, string(r))
+			if glyph.Bounds().Dx() > cellW {
+				glyph = scaleSprite(glyph, cellW, glyph.Bounds().Dy())
+			}
+			blitSprite(img, glyph, i*cellW, 0)
+		}
+		return nil
+	})
+	return img, baseline, err
+}
+
 func measureString(px, scaleX float64, text string) (int, error) {
 	if text == "" {
 		return 0, nil
@@ -337,6 +338,10 @@ func measureString(px, scaleX float64, text string) (int, error) {
 		return nil
 	})
 	return width, err
+}
+
+func rasterProportional(cellPx, scaleX float64, text string) (*image.Paletted, int, error) {
+	return rasterLine(emForCell(cellPx), scaleX, text)
 }
 
 func rasterLine(px, scaleX float64, text string) (*image.Paletted, int, error) {

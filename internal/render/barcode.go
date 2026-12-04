@@ -132,7 +132,7 @@ func addInterpretation(bar *image.Paletted, text string, module int, above bool,
 	if px > 28 {
 		px = 28
 	}
-	line, _, err := rasterLine(px, 1, text)
+	line, _, err := rasterProportional(px, 1, text)
 	if err != nil || line == nil {
 		return bar
 	}

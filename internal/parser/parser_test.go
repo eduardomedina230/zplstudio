@@ -161,18 +161,35 @@ func TestFieldMultipleOriginUsesFirstPair(t *testing.T) {
 func TestDefaultFontAndExplicitFont(t *testing.T) {
 	res := Parse("^XA^CF0,30,12^A0N,40,18^FDSized^FS^A0N^FDDefault^FS^XZ")
 	els := res.Labels[0].Elements
-	if els[0].FontHeight != 40 || els[0].FontWidth != 18 || els[0].Orient != model.OrientN {
+	if els[0].FontID != "0" || els[0].FontHeight != 40 || els[0].FontWidth != 18 || els[0].Orient != model.OrientN {
 		t.Fatalf("explicit: %+v", els[0])
 	}
-	if els[1].FontHeight != 30 || els[1].FontWidth != 12 {
+	if els[1].FontID != "0" || els[1].FontHeight != 30 || els[1].FontWidth != 12 {
 		t.Fatalf("cf: %+v", els[1])
+	}
+}
+
+func TestBitmapFontIDDoesNotStick(t *testing.T) {
+	res := Parse("^XA^CFD,18,10^AA,9,5^FDA^FS^FDB^FS^A@N,20,20^FDC^FS^XZ")
+	els := res.Labels[0].Elements
+	if len(els) != 3 {
+		t.Fatalf("elements: %+v", els)
+	}
+	if els[0].FontID != "A" || els[0].FontHeight != 9 || els[0].FontWidth != 5 {
+		t.Fatalf("A: %+v", els[0])
+	}
+	if els[1].FontID != "D" || els[1].FontHeight != 18 || els[1].FontWidth != 10 {
+		t.Fatalf("default D: %+v", els[1])
+	}
+	if els[2].FontID != "@" || els[2].FontHeight != 20 {
+		t.Fatalf("@: %+v", els[2])
 	}
 }
 
 func TestScalableFontCommand(t *testing.T) {
 	res := Parse("^XA^A@R,22,11,E:ARI000.FNT^FDTurn^FS^XZ")
 	el := res.Labels[0].Elements[0]
-	if el.Text != "Turn" || el.Orient != model.OrientR || el.FontHeight != 22 || el.FontWidth != 11 {
+	if el.FontID != "@" || el.Text != "Turn" || el.Orient != model.OrientR || el.FontHeight != 22 || el.FontWidth != 11 {
 		t.Fatalf("A@: %+v", el)
 	}
 }

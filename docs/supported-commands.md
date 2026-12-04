@@ -35,8 +35,8 @@ Printer state (`^PW`, `^LL`, `^LH`, `^CF`, `^BY`, `^FW`, `^CI`, `^LR`) carries f
 | `^FR` | supported | Reverse print. The dots the field prints are XOR-ed onto the label; its white pixels (bar spaces, quiet zones, 0 bits of `^GF`) leave the label unchanged. |
 | `^FB` | supported | Block `width,maxLines,lineSpacing,justification,hangingIndent`. Justification is `L`, `C`, `R`, `J` (and `0`, `1`, `2`). `\&` and newlines break lines. A non-positive width warns and is ignored. |
 | `^FW` | partial | Default field orientation `N`, `R`, `I`, or `B`. The justification parameter is parsed and is not used as a layout default. |
-| `^CF` | partial | Default font id, height, and width. Every font id uses the same embedded face. |
-| `^A` | partial | `^A0` and `^A@` set height, width, and orientation `N/R/I/B`. `^A@` accepts a font name and does not load that file. Other font ids are accepted the same way. One OpenType face is embedded and scaled to the ZPL height; a different width stretches it. |
+| `^CF` | partial | Default font id, height, and width. `0` and `@` use the proportional face. `A`–`H` use the monospaced cells below. Any other id is drawn with font 0 metrics and a warning. |
+| `^A` | partial | `^A0` and `^A@` set height, width, and orientation `N/R/I/B`. The height is the whole cell, not the cap height. Advances come from ZPL Studio Condensed (Barlow Condensed Bold, OFL, with per-character widths from `tools/fontgen/widths.csv`). The shapes match that source face, not Zebra's CG Triumvirate. A different width scales every advance by width/height. `^A@` accepts a printer font name and does not load that file. `^AA`–`^AH` snap to an integer multiple of the base cell: A 9×5, B 11×7, C 18×10, D 18×10, E 28×15, F 26×13, G 60×40, H 21×13. A size below the base cell stays at one multiple. |
 
 Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clockwise. For `^FO`, the origin is the top-left of the axis-aligned box after rotation.
 
@@ -70,4 +70,4 @@ Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clock
 
 ## Planned
 
-DataMatrix, PDF417, MaxiCode, stored graphics (`~DG`, `^XG`), the `^CD` delimiter, additional code pages, distinct printer fonts, `^PO`, and stored formats (`^XF`).
+DataMatrix, PDF417, MaxiCode, stored graphics (`~DG`, `^XG`), the `^CD` delimiter, additional code pages, downloaded printer fonts (`^A@` font files), `^PO`, and stored formats (`^XF`).

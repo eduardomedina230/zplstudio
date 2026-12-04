@@ -79,6 +79,7 @@ type parser struct {
 	fieldOrient      model.Orientation
 	fieldOrientSet   bool
 	fieldFont        bool
+	fieldFontID      string
 	fieldH, fieldW   int
 	fieldCommand     string
 	fieldPos         int
@@ -225,6 +226,7 @@ func (p *parser) closeLabel() {
 func (p *parser) resetField() {
 	p.fieldOrientSet = false
 	p.fieldFont = false
+	p.fieldFontID = ""
 	p.fieldH, p.fieldW = 0, 0
 	p.fieldCommand = ""
 	p.fieldPos = 0
@@ -483,13 +485,19 @@ func (p *parser) cmdFont(tok token, name string) {
 	sc := p.scan(tok)
 	var orient model.Orientation
 	orientSet := false
-	if o, ok := sc.orientation(); ok {
+	// ^AA,9,5 omits the orientation, so the parameter list starts with a comma.
+	if strings.HasPrefix(strings.TrimLeft(sc.s, " \t"), ",") {
+		sc.skipSep()
+	} else if o, ok := sc.orientation(); ok {
 		orient = o
 		orientSet = true
 	}
 	h, hOK := sc.integer()
 	w, wOK := sc.integer()
 	p.fieldFont = true
+	if len(tok.code) >= 2 {
+		p.fieldFontID = tok.code[1:]
+	}
 	if hOK && h > 0 {
 		p.fieldH = h
 	} else if hOK {
@@ -504,7 +512,8 @@ func (p *parser) cmdFont(tok token, name string) {
 		p.fieldOrient = orient
 		p.fieldOrientSet = true
 	}
-	// ^A@ may carry a printer font name after the size. v0.1 draws one face.
+	// ^A@ may carry a printer font name after the size. The renderer uses the
+	// embedded condensed face for ^A0 and ^A@, and bitmap cell sizes for ^AA–^AH.
 }
 
 func (p *parser) cmdGB(tok token, name string) {
@@ -836,6 +845,10 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		el.Command = "^FD"
 		if p.fieldPos != 0 {
 			el.Position = p.dataPos
+		}
+		el.FontID = p.fontID
+		if p.fieldFont && p.fieldFontID != "" {
+			el.FontID = p.fieldFontID
 		}
 		el.FontHeight = p.fontH
 		el.FontWidth = p.fontW
