@@ -1,0 +1,260 @@
+package render
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"strings"
+	"testing"
+
+	"github.com/eduardomedina230/zplstudio/internal/model"
+	"github.com/eduardomedina230/zplstudio/internal/parser"
+)
+
+func TestBoxBorderAndFill(t *testing.T) {
+	img := mustOne(t, "^XA^PW40^LL30^FO0,0^GB20,10,1,B,0^FS^XZ")
+	if !blackAt(img, 0, 0) || !blackAt(img, 19, 0) || blackAt(img, 10, 5) {
+		t.Fatal("expected a hollow rectangle")
+	}
+	filled := mustOne(t, "^XA^PW40^LL30^FO0,0^GB20,10,10,B,0^FS^XZ")
+	if !blackAt(filled, 10, 5) || !blackAt(filled, 0, 0) {
+		t.Fatal("expected a filled rectangle")
+	}
+}
+
+func TestReversePrintXORs(t *testing.T) {
+	img := mustOne(t, "^XA^PW30^LL30^FO0,0^GB20,20,20^FS^FO2,2^FR^GB8,8,8^FS^XZ")
+	if blackAt(img, 3, 3) {
+		t.Fatal("reversed field should punch white out of the black box")
+	}
+	if !blackAt(img, 15, 15) {
+		t.Fatal("area outside the reversed field should stay black")
+	}
+}
+
+func TestLabelReverse(t *testing.T) {
+	img := mustOne(t, "^XA^PW8^LL8^LRY^XZ")
+	if !blackAt(img, 0, 0) || !blackAt(img, 7, 7) {
+		t.Fatal("label reverse should paint the page black")
+	}
+}
+
+func TestTextAndSpanishMatch(t *testing.T) {
+	literal := mustPNG(t, "^XA^PW200^LL80^CI28^FO0,0^A0N,40,40^FDJosé^FS^XZ")
+	hexed := mustPNG(t, "^XA^PW200^LL80^CI28^FO0,0^A0N,40,40^FH^FDJos_C3_A9^FS^XZ")
+	if !bytes.Equal(literal, hexed) {
+		t.Fatal("UTF-8 text and ^FH escapes should render the same pixels")
+	}
+	if !bytes.Contains(literal, []byte("PNG")) && literal[0] != 0x89 {
+		t.Fatal("expected a png")
+	}
+	img := mustOne(t, "^XA^PW200^LL80^FO0,0^A0N,40,40^FDHi^FS^XZ")
+	if countBlack(img) < 10 {
+		t.Fatal("text did not draw")
+	}
+}
+
+func TestFieldBlockWraps(t *testing.T) {
+	lines := Wrap("alpha beta gamma delta", 3, func(int) int { return 12 }, func(s string) int {
+		return len(s)
+	})
+	if len(lines) < 2 {
+		t.Fatalf("lines: %#v", lines)
+	}
+	if strings.Contains(lines[0], "gamma") && strings.Contains(lines[0], "alpha beta gamma delta") {
+		t.Fatalf("did not wrap: %#v", lines)
+	}
+	img := mustOne(t, "^XA^PW300^LL200^FO0,0^FB80,3,2,L,0^A0N,20,20^FDuno dos tres cuatro cinco^FS^XZ")
+	if countBlack(img) < 20 {
+		t.Fatal("wrapped text did not draw")
+	}
+}
+
+func TestLineBreaks(t *testing.T) {
+	got := Wrap(`one\&two`, 4, func(int) int { return 100 }, func(s string) int { return len(s) })
+	if len(got) != 2 || got[0] != "one" || got[1] != "two" {
+		t.Fatalf("lines: %#v", got)
+	}
+}
+
+func TestGraphicBitmap(t *testing.T) {
+	img := mustOne(t, "^XA^PW16^LL8^FO0,0^GFA,8,8,1,FFFFFFFFFFFFFFFF^FS^XZ")
+	if countBlack(img) != 64 {
+		t.Fatalf("black pixels: %d", countBlack(img))
+	}
+}
+
+func TestBarcodesDraw(t *testing.T) {
+	code := mustOne(t, "^XA^PW400^LL200^FO0,0^BY2,3,40^BCN,60,Y,N,N^FD123456^FS^XZ")
+	if countBlack(code) < 30 {
+		t.Fatal("code 128 did not draw")
+	}
+	qrImg := mustOne(t, "^XA^PW300^LL300^FO0,0^BQN,2,4^FDQA,hola^FS^XZ")
+	if countBlack(qrImg) < 30 {
+		t.Fatal("qr did not draw")
+	}
+	c39 := mustOne(t, "^XA^PW400^LL160^FO0,0^B3N,N,50,Y,N^FDCODE39^FS^XZ")
+	if countBlack(c39) < 20 {
+		t.Fatal("code 39 did not draw")
+	}
+	eanImg := mustOne(t, "^XA^PW400^LL160^FO0,0^BEN,60,Y,N^FD1234567890128^FS^XZ")
+	if countBlack(eanImg) < 20 {
+		t.Fatal("ean-13 did not draw")
+	}
+}
+
+func TestCircleAndDiagonal(t *testing.T) {
+	circle := mustOne(t, "^XA^PW40^LL40^FO0,0^GC30,2,B^FS^XZ")
+	if countBlack(circle) < 8 {
+		t.Fatal("circle did not draw")
+	}
+	diag := mustOne(t, "^XA^PW40^LL40^FO0,0^GD30,30,3,B,R^FS^XZ")
+	if countBlack(diag) < 8 {
+		t.Fatal("diagonal did not draw")
+	}
+}
+
+func TestDeterministicPNGAndBitDepth(t *testing.T) {
+	a := mustPNG(t, "^XA^PW80^LL40^FO2,2^A0N,20,20^FDAb^FS^XZ")
+	b := mustPNG(t, "^XA^PW80^LL40^FO2,2^A0N,20,20^FDAb^FS^XZ")
+	if !bytes.Equal(a, b) {
+		t.Fatal("png output changed between renders")
+	}
+	if a[0] != 0x89 || string(a[1:4]) != "PNG" {
+		t.Fatal("missing png signature")
+	}
+	if a[24] != 1 || a[25] != 3 {
+		t.Fatalf("want 1-bit indexed png, bit depth %d color type %d", a[24], a[25])
+	}
+}
+
+func TestRequestSizeOverridesZPL(t *testing.T) {
+	res := parser.Parse("^XA^PW100^LL50^XZ")
+	imgs, _, err := Render(context.Background(), res.Labels, Options{DPMM: 8, WidthInch: 2, HeightInch: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imgs[0].Bounds().Dx() != 2*203 || imgs[0].Bounds().Dy() != 203 {
+		t.Fatalf("size: %v", imgs[0].Bounds())
+	}
+}
+
+func TestBadDPMMAndTimeout(t *testing.T) {
+	res := parser.Parse("^XA^XZ")
+	if _, _, err := Render(context.Background(), res.Labels, Options{DPMM: 7}); err == nil {
+		t.Fatal("expected dpmm error")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := Render(ctx, res.Labels, Options{DPMM: 8}); err != ErrTimeout {
+		t.Fatalf("timeout: %v", err)
+	}
+}
+
+func TestPDFPages(t *testing.T) {
+	res := parser.Parse("^XA^PW40^LL20^FO0,0^GB10,10,10^FS^XZ^XA^PW40^LL20^FDX^FS^XZ")
+	imgs, _, err := Render(context.Background(), res.Labels, Options{DPMM: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := make([]image.Image, len(imgs))
+	for i := range imgs {
+		pages[i] = imgs[i]
+	}
+	pdf, err := EncodePDF(pages, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(pdf, []byte("%PDF")) {
+		t.Fatal("missing pdf header")
+	}
+	body := string(pdf)
+	pageCount := strings.Count(body, "/Type /Page") - strings.Count(body, "/Type /Pages")
+	if pageCount != 2 {
+		t.Fatalf("pages: %d", pageCount)
+	}
+}
+
+func TestRotatedTextStaysOnLabel(t *testing.T) {
+	img := mustOne(t, "^XA^PW200^LL200^FO20,20^A0R,30,30^FDRACK^FS^XZ")
+	if countBlack(img) < 10 {
+		t.Fatal("rotated text did not draw")
+	}
+	// ^FO is the top-left of the rotated field, so ink should exist at or to the right of x=20
+	// and below y=20, not only to the left of the origin.
+	if !inkIn(img, 20, 19, 80, 160) {
+		t.Fatal("rotated text should extend down from the field origin")
+	}
+}
+
+func mustOne(t *testing.T, zpl string) *image.Paletted {
+	t.Helper()
+	res := parser.Parse(zpl)
+	if len(res.Labels) != 1 {
+		t.Fatalf("labels: %+v warnings %+v", res.Labels, res.Warnings)
+	}
+	imgs, warns, err := Render(context.Background(), res.Labels, Options{DPMM: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range warns {
+		if strings.Contains(strings.ToLower(w.Message), "could not") {
+			t.Fatalf("warning: %+v", w)
+		}
+	}
+	return imgs[0]
+}
+
+func mustPNG(t *testing.T, zpl string) []byte {
+	t.Helper()
+	pngBytes, err := EncodePNG(mustOne(t, zpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pngBytes
+}
+
+func blackAt(img image.Image, x, y int) bool {
+	r, g, b, _ := img.At(x, y).RGBA()
+	return r+g+b == 0
+}
+
+func countBlack(img image.Image) int {
+	b := img.Bounds()
+	n := 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if blackAt(img, x, y) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func inkIn(img image.Image, x0, y0, x1, y1 int) bool {
+	b := img.Bounds()
+	if x0 < b.Min.X {
+		x0 = b.Min.X
+	}
+	if y0 < b.Min.Y {
+		y0 = b.Min.Y
+	}
+	if x1 > b.Max.X {
+		x1 = b.Max.X
+	}
+	if y1 > b.Max.Y {
+		y1 = b.Max.Y
+	}
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if blackAt(img, x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Keep the model import useful if a future assertion needs a constant.
+var _ = model.OrientN
