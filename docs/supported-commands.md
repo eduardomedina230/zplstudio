@@ -1,0 +1,72 @@
+# Supported ZPL commands
+
+Status values:
+
+- **supported** — the parameters that affect v0.1 output are applied.
+- **partial** — the command works, with the limits in the notes. Do not assume a missing parameter matches a printer.
+- **planned** — recognized as future work. Unknown commands are not planned; they produce a warning and parsing continues.
+
+Unknown commands never abort the label. A warning is `{command, position, message}`.
+
+## Label structure
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^XA` `^XZ` | supported | Each pair is one label. An unclosed `^XA` is closed with a warning. `^XZ` outside a label warns and is ignored. |
+| `^PW` | supported | Print width in dots. Non-positive values warn and keep the previous width. |
+| `^LL` | supported | Label length in dots. Same rule as `^PW`. |
+| `^LH` | supported | Label home. Added to later field origins. |
+| `^LR` | supported | `Y` or an empty parameter reverses the finished label. |
+| `^FX` | supported | Comment. Ignored. |
+| `^CI` | partial | `28` selects UTF-8, so á, é, and ñ in the source render as themselves. Any other value is treated as ISO-8859-1. Named code pages are planned. |
+| `^CC` `~CC` `^CT` `~CT` | supported | Change the caret or tilde prefix to one byte. The new character is stored and later commands use it. A missing character warns. |
+
+Printer state (`^PW`, `^LL`, `^LH`, `^CF`, `^BY`, `^FW`, `^CI`, `^LR`) carries from one label to the next. Field origin, font override, `^FR`, `^FB`, and `^FH` reset when a label opens and when a field closes.
+
+## Fields and text
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^FO` | supported | Field origin `x,y`. A third alignment parameter is parsed and not applied. |
+| `^FT` | supported | For text and barcodes, the point is the baseline-left or the bottom row, then rotation is applied around it. For boxes, circles, diagonals, and graphics, `y` is the bottom row of an unrotated element. |
+| `^FD` `^FS` | supported | Field data runs until `^FS`. Only a trailing CR or LF is trimmed. A second `^FD` in the same field warns and replaces the data. |
+| `^FH` | supported | Hex escapes. The default indicator is `_`, so `_C3_A9` is UTF-8 é when `^CI28` is active. The indicator can be changed. |
+| `^FR` | supported | Reverse print. Non-transparent pixels of the field are XOR-ed onto the label. |
+| `^FB` | supported | Block `width,maxLines,lineSpacing,justification,hangingIndent`. Justification is `L`, `C`, `R`, `J` (and `0`, `1`, `2`). `\&` and newlines break lines. A non-positive width warns and is ignored. |
+| `^FW` | partial | Default field orientation `N`, `R`, `I`, or `B`. The justification parameter is parsed and is not used as a layout default. |
+| `^CF` | partial | Default font id, height, and width. Every font id uses the same embedded face. |
+| `^A` | partial | `^A0` and `^A@` set height, width, and orientation `N/R/I/B`. `^A@` accepts a font name and does not load that file. Other font ids are accepted the same way. One OpenType face is embedded and scaled to the ZPL height; a different width stretches it. |
+
+Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clockwise. For `^FO`, the origin is the top-left of the axis-aligned box after rotation.
+
+## Boxes and lines
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^GB` | supported | Width, height, thickness, color `B` or `W`, rounding 0–8. Thickness at least the width or height fills the box. |
+| `^GC` | supported | Circle diameter, thickness, and color. |
+| `^GD` | supported | Diagonal width, height, thickness, color, and direction `R` (`/`) or `L` (`\`). |
+
+`^GB`, `^GC`, `^GD`, and `^GF` do not follow `^FW` rotation.
+
+## Barcodes
+
+`^BY` sets the module width, the wide/narrow ratio, and the default bar height used by later barcodes.
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^BY` | partial | Module width and bar height are used. The ratio is stored. The Code 39 encoder keeps its own ratio. |
+| `^BC` | partial | Code 128. Orientation, height, and the interpretation line (`Y`/`N`, above or below) are used. The UCC check-digit flag is parsed; `Y` warns and the extra digit is not applied. Mode is not switched. |
+| `^B3` | partial | Code 39. Orientation, check digit, height, and interpretation line are used. Full ASCII is selected only when the data needs it. |
+| `^BE` | partial | EAN-13. Orientation, height, and interpretation line are used. |
+| `^BQ` | partial | QR model 2. Magnification, or `^BY` module width when magnification is omitted. Error correction comes from a field prefix such as `QA,` or `MA,` and overrides the `^BQ` parameter. Other models warn and are drawn as model 2. Mask is ignored. |
+
+## Graphics
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^GF` | partial | ASCII hex (`A`, and `C` treated as ASCII hex), including compression: `G`–`Y` and `g`–`z` repeat the next nibble, `,` fills the rest of the row with zeros, `!` fills it with `F`, and `:` repeats the previous row. Z64 (`:Z64:<base64>:<crc>`) inflates zlib data. CRC-16/XMODEM is checked and a mismatch warns, then the graphic is still drawn when inflate succeeds. `:B64:` is accepted as raw base64. Binary `^GFB` warns and is skipped. Data is capped at 4 MiB. |
+
+## Planned
+
+DataMatrix, PDF417, MaxiCode, stored graphics (`~DG`, `^XG`), the `^CD` delimiter, additional code pages, distinct printer fonts, `^PO`, and stored formats (`^XF`).

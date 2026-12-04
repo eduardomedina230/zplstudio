@@ -1,0 +1,26 @@
+name: Unsupported ZPL command
+description: A command your labels use that zplstudio warns about or draws incorrectly
+labels: ["enhancement"]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The ZPL command, for example `^BX` or `~DG`.
+      placeholder: ^BX
+    validations:
+      required: true
+  - type: textarea
+    id: zpl
+    attributes:
+      label: Sample label
+      description: A short label that uses the command. Remove personal data first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the printer does
+      description: The visible result you need, such as "DataMatrix of the SKU under the origin".
+    validations:
+      required: true
