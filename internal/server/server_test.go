@@ -262,3 +262,29 @@ func do(srv *Server, method, path, contentType, body string) *httptest.ResponseR
 	srv.Handler().ServeHTTP(rr, req)
 	return rr
 }
+
+func TestRenderRejectsBatchOverPixelBudget(t *testing.T) {
+	srv, _ := testServer(t, Config{MaxPixels: 1000})
+	rr := do(srv, http.MethodPost, "/v1/render", "text/plain", "^XA^PW40^LL20^XZ^XA^PW40^LL20^XZ")
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "add up") {
+		t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
+	}
+	rr = do(srv, http.MethodPost, "/v1/render", "text/plain", "^XA^PW40^LL20^XZ")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("one label under the budget: status %d body %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestRenderWaitsForASlotThenGivesUp(t *testing.T) {
+	srv, _ := testServer(t, Config{MaxConcurrency: 1, Timeout: 50 * time.Millisecond})
+	srv.slots <- struct{}{} // another render holds the only slot
+	rr := do(srv, http.MethodPost, "/v1/render", "text/plain", "^XA^PW40^LL20^XZ")
+	if rr.Code != http.StatusServiceUnavailable || rr.Header().Get("Retry-After") == "" {
+		t.Fatalf("status %d headers %v body %s", rr.Code, rr.Header(), rr.Body.String())
+	}
+	<-srv.slots
+	rr = do(srv, http.MethodPost, "/v1/render", "text/plain", "^XA^PW40^LL20^XZ")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("after the slot frees: status %d body %s", rr.Code, rr.Body.String())
+	}
+}

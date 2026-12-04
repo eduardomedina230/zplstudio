@@ -40,10 +40,8 @@ func drawBarcode(dst *image.Paletted, el model.Element) []model.Warning {
 			Command: el.Command, Position: el.Position, Message: "barcode symbology is not drawable",
 		})
 	}
-	if sprite == nil || oversized(sprite.Bounds().Dx(), sprite.Bounds().Dy()) {
-		return append(warns, model.Warning{
-			Command: el.Command, Position: el.Position, Message: "barcode is larger than the safety cap",
-		})
+	if sprite == nil {
+		return warns
 	}
 	anchorY := 0
 	if el.Typeset {
@@ -101,10 +99,7 @@ func scaleLinear(src image.Image, module, height int) *image.Paletted {
 	if module < 1 {
 		module = 1
 	}
-	modules := src.Bounds().Dx()
-	if modules < 1 {
-		modules = 1
-	}
+	modules := max(src.Bounds().Dx(), 1)
 	quiet := 10 * module
 	body := scaleOpaque(src, modules*module, height)
 	img := newSprite(body.Bounds().Dx()+quiet*2, height)
@@ -120,10 +115,7 @@ func scaleQR(src image.Image, module, mag int) *image.Paletted {
 	if mag < 1 {
 		mag = 1
 	}
-	modules := src.Bounds().Dx()
-	if modules < 1 {
-		modules = 1
-	}
+	modules := max(src.Bounds().Dx(), 1)
 	quiet := 4 * mag
 	body := scaleOpaque(src, modules*mag, modules*mag)
 	img := newSprite(body.Bounds().Dx()+quiet*2, body.Bounds().Dy()+quiet*2)
@@ -144,16 +136,10 @@ func addInterpretation(bar *image.Paletted, text string, module int, above bool,
 	if err != nil || line == nil {
 		return bar
 	}
-	gap := module
-	if gap < 2 {
-		gap = 2
-	}
+	gap := max(module, 2)
 	bw, bh := bar.Bounds().Dx(), bar.Bounds().Dy()
 	lw, lh := line.Bounds().Dx(), line.Bounds().Dy()
-	w := bw
-	if lw > w {
-		w = lw
-	}
+	w := max(lw, bw)
 	img := newSprite(w, bh+gap+lh)
 	fillWhite(img)
 	bx := (w - bw) / 2

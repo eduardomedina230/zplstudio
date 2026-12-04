@@ -38,6 +38,9 @@ type Options struct {
 	DPMM       int
 	WidthInch  float64
 	HeightInch float64
+	// MaxTotalPixels caps the summed canvas area of every label in one call,
+	// which bounds memory for a batch. Zero means no cap beyond the per-label one.
+	MaxTotalPixels int
 }
 
 // DPI returns the nominal dots-per-inch for a ZPL dpmm value.
@@ -67,6 +70,19 @@ func Render(ctx context.Context, labels []model.Label, opt Options) ([]*image.Pa
 	if opt.DPMM == 0 {
 		opt.DPMM = 8
 	}
+	if opt.MaxTotalPixels > 0 {
+		total := 0
+		for _, label := range labels {
+			w, h, err := labelPixels(label, opt)
+			if err != nil {
+				return nil, nil, err
+			}
+			total += w * h
+			if total > opt.MaxTotalPixels {
+				return nil, nil, fmt.Errorf("%w: the labels add up to more than %d dots", ErrSize, opt.MaxTotalPixels)
+			}
+		}
+	}
 	var warnings []model.Warning
 	out := make([]*image.Paletted, 0, len(labels))
 	for _, label := range labels {
@@ -94,31 +110,59 @@ func renderLabel(ctx context.Context, label model.Label, opt Options) (*image.Pa
 		if err := ctx.Err(); err != nil {
 			return nil, warnings, ErrTimeout
 		}
-		switch el.Kind {
-		case model.KindText:
-			warnings = append(warnings, drawText(canvas, el)...)
-		case model.KindBox:
-			drawBox(canvas, el)
-		case model.KindCircle:
-			drawCircle(canvas, el)
-		case model.KindDiagonal:
-			drawDiagonal(canvas, el)
-		case model.KindBarcode:
-			warnings = append(warnings, drawBarcode(canvas, el)...)
-		case model.KindGraphic:
-			drawGraphic(canvas, el)
-		default:
-			warnings = append(warnings, model.Warning{
-				Command:  el.Command,
-				Position: el.Position,
-				Message:  "element kind is not drawable",
-			})
-		}
+		warnings = append(warnings, drawElement(canvas, el)...)
 	}
 	if label.Reverse {
 		invert(canvas)
 	}
 	return canvas, warnings, nil
+}
+
+// drawElement draws one element. A sprite that would exceed the size cap
+// aborts only this element, which is reported as a warning.
+func drawElement(canvas *image.Paletted, el model.Element) (warnings []model.Warning) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			big, ok := rec.(spriteTooLarge)
+			if !ok {
+				panic(rec)
+			}
+			warnings = append(warnings, tooLarge(el, big.w, big.h))
+		}
+	}()
+	switch el.Kind {
+	case model.KindText:
+		return drawText(canvas, el)
+	case model.KindBox:
+		drawBox(canvas, el)
+	case model.KindCircle:
+		drawCircle(canvas, el)
+	case model.KindDiagonal:
+		drawDiagonal(canvas, el)
+	case model.KindBarcode:
+		return drawBarcode(canvas, el)
+	case model.KindGraphic:
+		return drawGraphic(canvas, el)
+	default:
+		return []model.Warning{{
+			Command:  el.Command,
+			Position: el.Position,
+			Message:  "element kind is not drawable",
+		}}
+	}
+	return nil
+}
+
+// spriteTooLarge is the panic value newSprite uses to refuse an allocation
+// past the size cap. drawElement recovers it; nothing else should.
+type spriteTooLarge struct{ w, h int }
+
+func tooLarge(el model.Element, w, h int) model.Warning {
+	return model.Warning{
+		Command:  el.Command,
+		Position: el.Position,
+		Message:  fmt.Sprintf("field is %dx%d dots, larger than the render limit, and was skipped", w, h),
+	}
 }
 
 func labelPixels(label model.Label, opt Options) (int, int, error) {
@@ -165,12 +209,17 @@ func newCanvas(w, h int) *image.Paletted {
 	return image.NewPaletted(image.Rect(0, 0, w, h), monoPalette)
 }
 
+// newSprite allocates a w×h scratch image. It panics with spriteTooLarge
+// when the size is past the cap, so it must run under drawElement.
 func newSprite(w, h int) *image.Paletted {
 	if w < 1 {
 		w = 1
 	}
 	if h < 1 {
 		h = 1
+	}
+	if oversized(w, h) {
+		panic(spriteTooLarge{w, h})
 	}
 	return image.NewPaletted(image.Rect(0, 0, w, h), spritePalette)
 }
@@ -227,9 +276,6 @@ func paint(dst *image.Paletted, x, y int, pix byte, reverse bool) {
 }
 
 func placeUnrotated(dst *image.Paletted, el model.Element, src *image.Paletted) {
-	if oversized(src.Bounds().Dx(), src.Bounds().Dy()) {
-		return
-	}
 	x, y := el.X, el.Y
 	h := src.Bounds().Dy()
 	if el.Typeset && h > 0 {
@@ -280,24 +326,24 @@ func rotateSprite(src *image.Paletted, o model.Orientation) *image.Paletted {
 		return src
 	case model.OrientI:
 		dst := newSprite(w, h)
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
+		for y := range h {
+			for x := range w {
 				dst.SetColorIndex(w-1-x, h-1-y, src.ColorIndexAt(b.Min.X+x, b.Min.Y+y))
 			}
 		}
 		return dst
 	case model.OrientR:
 		dst := newSprite(h, w)
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
+		for y := range h {
+			for x := range w {
 				dst.SetColorIndex(h-1-y, x, src.ColorIndexAt(b.Min.X+x, b.Min.Y+y))
 			}
 		}
 		return dst
 	case model.OrientB:
 		dst := newSprite(h, w)
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
+		for y := range h {
+			for x := range w {
 				dst.SetColorIndex(y, w-1-x, src.ColorIndexAt(b.Min.X+x, b.Min.Y+y))
 			}
 		}
@@ -324,10 +370,7 @@ func oversized(w, h int) bool {
 	if w > maxSide || h > maxSide {
 		return true
 	}
-	if w > 0 && h > 0 && w*h > maxPixels {
-		return true
-	}
-	return false
+	return w > 0 && h > 0 && w*h > maxPixels
 }
 
 // EncodePNG writes a deterministic PNG. Two-color palettes are stored as 1-bit.

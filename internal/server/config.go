@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -15,8 +16,13 @@ type Config struct {
 	MaxBodyBytes int64
 	Timeout      time.Duration
 	MaxLabels    int
-	CORSOrigins  []string
-	LogLevel     slog.Level
+	// MaxPixels caps the summed label area of one render request.
+	MaxPixels int
+	// MaxConcurrency caps renders running at once; others wait for a slot
+	// until their request times out.
+	MaxConcurrency int
+	CORSOrigins    []string
+	LogLevel       slog.Level
 }
 
 const (
@@ -24,16 +30,21 @@ const (
 	defaultMaxBodyBytes = 5 << 20
 	defaultTimeout      = 10 * time.Second
 	defaultMaxLabels    = 50
+	defaultMaxPixels    = 100_000_000
 )
+
+func defaultMaxConcurrency() int { return runtime.GOMAXPROCS(0) }
 
 // ConfigFromEnv reads ZPLSTUDIO_* variables.
 func ConfigFromEnv() (Config, error) {
 	cfg := Config{
-		Port:         defaultPort,
-		MaxBodyBytes: defaultMaxBodyBytes,
-		Timeout:      defaultTimeout,
-		MaxLabels:    defaultMaxLabels,
-		LogLevel:     slog.LevelInfo,
+		Port:           defaultPort,
+		MaxBodyBytes:   defaultMaxBodyBytes,
+		Timeout:        defaultTimeout,
+		MaxLabels:      defaultMaxLabels,
+		MaxPixels:      defaultMaxPixels,
+		MaxConcurrency: defaultMaxConcurrency(),
+		LogLevel:       slog.LevelInfo,
 	}
 	if v := os.Getenv("ZPLSTUDIO_PORT"); v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
@@ -63,8 +74,22 @@ func ConfigFromEnv() (Config, error) {
 		}
 		cfg.MaxLabels = n
 	}
+	if v := os.Getenv("ZPLSTUDIO_MAX_PIXELS"); v != "" {
+		n, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(v), "_", ""))
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("ZPLSTUDIO_MAX_PIXELS must be a positive integer")
+		}
+		cfg.MaxPixels = n
+	}
+	if v := os.Getenv("ZPLSTUDIO_MAX_CONCURRENCY"); v != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("ZPLSTUDIO_MAX_CONCURRENCY must be a positive integer")
+		}
+		cfg.MaxConcurrency = n
+	}
 	if v := os.Getenv("ZPLSTUDIO_CORS_ORIGINS"); strings.TrimSpace(v) != "" {
-		for _, origin := range strings.Split(v, ",") {
+		for origin := range strings.SplitSeq(v, ",") {
 			origin = strings.TrimSpace(origin)
 			if origin != "" {
 				cfg.CORSOrigins = append(cfg.CORSOrigins, origin)
@@ -93,6 +118,12 @@ func (c Config) normalized() Config {
 	}
 	if c.MaxLabels == 0 {
 		c.MaxLabels = defaultMaxLabels
+	}
+	if c.MaxPixels == 0 {
+		c.MaxPixels = defaultMaxPixels
+	}
+	if c.MaxConcurrency == 0 {
+		c.MaxConcurrency = defaultMaxConcurrency()
 	}
 	return c
 }

@@ -9,9 +9,15 @@ run: build
 test:
 	go test -race ./...
 
+# Pinned to the same versions CI uses; `go run` fetches them on first use.
+STATICCHECK = honnef.co/go/tools/cmd/staticcheck@2026.2.2
+GOVULNCHECK = golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
 lint:
+	@test -z "$$(gofmt -l $$(git ls-files '*.go'))" || (gofmt -l $$(git ls-files '*.go'); exit 1)
 	go vet ./...
-	@if command -v staticcheck >/dev/null 2>&1; then staticcheck ./...; else echo "staticcheck not installed; skipped"; fi
+	go run $(STATICCHECK) ./...
+	go run $(GOVULNCHECK) ./...
 
 golden:
 	go test ./... -update
@@ -23,4 +29,5 @@ docker-run:
 	docker run --rm -p 8080:8080 zplstudio:local
 
 fuzz:
-	go test ./internal/parser -fuzz=FuzzParse -fuzztime=30s
+	go test ./internal/parser -run '^$$' -fuzz=FuzzParse -fuzztime=30s
+	go test ./internal/render -run '^$$' -fuzz=FuzzRender -fuzztime=30s

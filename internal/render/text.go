@@ -113,10 +113,7 @@ func wrapElement(el model.Element, measure func(string) int) []string {
 	if el.Block == nil {
 		return wrapPlain(el.Text)
 	}
-	indent := el.Block.HangingIndent
-	if indent < 0 {
-		indent = 0
-	}
+	indent := max(el.Block.HangingIndent, 0)
 	width := el.Block.Width
 	return Wrap(el.Text, el.Block.MaxLines, func(i int) int {
 		if i == 0 {
@@ -152,7 +149,7 @@ func Wrap(text string, maxLines int, width func(line int) int, measure func(stri
 	}
 	text = normalizeBreaks(text)
 	var out []string
-	for _, part := range strings.Split(text, "\n") {
+	for part := range strings.SplitSeq(text, "\n") {
 		if len(out) >= maxLines {
 			break
 		}
@@ -162,10 +159,7 @@ func Wrap(text string, maxLines int, width func(line int) int, measure func(stri
 		}
 		rest := part
 		for rest != "" && len(out) < maxLines {
-			budget := width(len(out))
-			if budget < 1 {
-				budget = 1
-			}
+			budget := max(width(len(out)), 1)
 			if measure(rest) <= budget {
 				out = append(out, rest)
 				rest = ""
@@ -224,12 +218,6 @@ func lastSpace(rs []rune) int {
 	return -1
 }
 
-type lineLayout struct {
-	text     string
-	img      *image.Paletted
-	baseline int
-}
-
 func composeLines(el model.Element, texts []string, sprites []*image.Paletted, baselines []int, measure func(string) int) (*image.Paletted, int) {
 	if len(sprites) == 0 {
 		return newSprite(1, 1), 0
@@ -248,10 +236,7 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 		blockW = el.Block.Width
 		indent = el.Block.HangingIndent
 		justify = el.Block.Justify
-		pitch = el.FontHeight + el.Block.LineSpacing
-		if pitch < 1 {
-			pitch = 1
-		}
+		pitch = max(el.FontHeight+el.Block.LineSpacing, 1)
 	}
 	if blockW < 1 {
 		blockW = 1
@@ -271,10 +256,7 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 		avail := blockW
 		if el.Block != nil && i > 0 {
 			x0 = indent
-			avail = blockW - indent
-			if avail < 1 {
-				avail = 1
-			}
+			avail = max(blockW-indent, 1)
 		}
 		last := i == n-1
 		if justify == model.JustifyJustified && !last && el.Block != nil {
@@ -323,10 +305,7 @@ func drawJustified(dst *image.Paletted, text string, x0, y, avail int, px, scale
 	}
 	gaps := len(words) - 1
 	spaceW := measure(" ")
-	extra := avail - (sum + gaps*spaceW)
-	if extra < 0 {
-		extra = 0
-	}
+	extra := max(avail-(sum+gaps*spaceW), 0)
 	base := extra / gaps
 	rem := extra % gaps
 	x := x0
@@ -384,11 +363,11 @@ func rasterFace(face font.Face, scaleX float64, text string) (*image.Paletted, i
 		return newSprite(1, ascent+descent), ascent
 	}
 	advance := (&font.Drawer{Face: face}).MeasureString(text).Round()
-	width := advance + 1
-	if width < 1 {
-		width = 1
-	}
+	width := max(advance+1, 1)
 	height := ascent + descent
+	if oversized(width, height) {
+		panic(spriteTooLarge{width, height})
+	}
 	gray := image.NewGray(image.Rect(0, 0, width, height))
 	draw.Draw(gray, gray.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	d := &font.Drawer{
@@ -400,10 +379,7 @@ func rasterFace(face font.Face, scaleX float64, text string) (*image.Paletted, i
 	d.DrawString(text)
 	mask := threshold(gray)
 	if scaleX != 1 {
-		newW := int(math.Round(float64(mask.Bounds().Dx()) * scaleX))
-		if newW < 1 {
-			newW = 1
-		}
+		newW := max(int(math.Round(float64(mask.Bounds().Dx())*scaleX)), 1)
 		mask = scaleSprite(mask, newW, mask.Bounds().Dy())
 	}
 	return mask, ascent

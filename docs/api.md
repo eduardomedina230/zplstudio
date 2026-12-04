@@ -44,11 +44,11 @@ The renderer still runs, so warnings from drawing are included. The response hea
 | Status | Body |
 | --- | --- |
 | 200 | `image/png`, `application/pdf`, or the warnings JSON |
-| 400 | `{"error":"bad input","details":"..."}` for empty ZPL, no `^XA` label, a bad `dpmm` or `format`, a bad size, an out-of-range `index`, or too many labels |
+| 400 | `{"error":"bad input","details":"..."}` for empty ZPL, no `^XA` label, a bad `dpmm` or `format`, a bad size, an out-of-range `index`, too many labels, or labels whose summed area exceeds `ZPLSTUDIO_MAX_PIXELS` |
 | 413 | `{"error":"too large","details":"..."}` when the body exceeds `ZPLSTUDIO_MAX_BODY_BYTES` |
 | 415 | `{"error":"unsupported type","details":"..."}` for content types such as `image/*`, `multipart/*`, or `xml` |
 | 500 | `{"error":"internal","details":"..."}` |
-| 503 | `{"error":"timeout","details":"..."}` when the request exceeds `ZPLSTUDIO_TIMEOUT` |
+| 503 | `{"error":"timeout","details":"..."}` when the request exceeds `ZPLSTUDIO_TIMEOUT`, or `{"error":"busy","details":"..."}` with `Retry-After: 1` when no render slot frees up before then |
 
 PNG output is grayscale, then thresholded to 1-bit, and it is deterministic: the same input and options produce the same bytes. PDF output is valid and has a fixed creation date; its bytes are not guaranteed identical across versions of the PDF library.
 
@@ -82,4 +82,4 @@ The preview page, plus `GET /app.js` and `GET /style.css`. The page is static an
 
 ## Limits and logs
 
-`ZPLSTUDIO_MAX_LABELS` (default 50) rejects larger batches with 400. Each request gets an `X-Request-ID` (an incoming id is kept when it is 8–64 characters of letters, digits, `.`, `_`, or `-`). Logs include the method, path, status, duration, body size, and body SHA-256. They do not include the query string or the ZPL body.
+`ZPLSTUDIO_MAX_LABELS` (default 50) rejects larger batches with 400, and so does `ZPLSTUDIO_MAX_PIXELS` (default 100 million dots) when the labels' summed area is larger. `ZPLSTUDIO_MAX_CONCURRENCY` (default: the CPU count) bounds renders in flight; a request that cannot get a slot within `ZPLSTUDIO_TIMEOUT` gets 503 `busy`. Each request gets an `X-Request-ID` (an incoming id is kept when it is 8–64 characters of letters, digits, `.`, `_`, or `-`). Logs include the method, path, status, duration, body size, and body SHA-256. They do not include the query string or the ZPL body.

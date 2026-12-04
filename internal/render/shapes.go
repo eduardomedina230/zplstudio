@@ -26,50 +26,40 @@ func drawBox(dst *image.Paletted, el model.Element) {
 	case h == 0:
 		h = t
 	}
-	placeUnrotated(dst, el, roundedBox(w, h, t, cornerRadius(el.Rounding, w, h), el.Black))
+	radius := cornerRadius(el.Rounding, w, h)
+	filled := t >= w || t >= h
+	innerW := w - 2*t
+	innerH := h - 2*t
+	innerR := max(radius-t, 0)
+	if innerW <= 0 || innerH <= 0 {
+		filled = true
+	}
+	ink := inkIndex(el.Black)
+	fillClipped(dst, el, w, h, func(x, y int) bool {
+		if !inRound(x, y, w, h, radius) {
+			return false
+		}
+		return filled || !inRound(x-t, y-t, innerW, innerH, innerR)
+	}, ink)
 }
 
 func drawCircle(dst *image.Paletted, el model.Element) {
-	d := el.Width
-	t := el.Thickness
-	if d < 1 {
-		d = 1
-	}
-	if t < 1 {
-		t = 1
-	}
-	img := newSprite(d, d)
-	ink := inkIndex(el.Black)
+	d := max(el.Width, 1)
+	t := max(el.Thickness, 1)
 	cx := float64(d) / 2
 	outer := cx
 	inner := outer - float64(t)
 	filled := inner <= 0
-	for y := 0; y < d; y++ {
-		for x := 0; x < d; x++ {
-			dx := float64(x) + 0.5 - cx
-			dy := float64(y) + 0.5 - cx
-			dist := math.Hypot(dx, dy)
-			if dist <= outer && (filled || dist >= inner) {
-				img.SetColorIndex(x, y, ink)
-			}
-		}
-	}
-	placeUnrotated(dst, el, img)
+	fillClipped(dst, el, d, d, func(x, y int) bool {
+		dist := math.Hypot(float64(x)+0.5-cx, float64(y)+0.5-cx)
+		return dist <= outer && (filled || dist >= inner)
+	}, inkIndex(el.Black))
 }
 
 func drawDiagonal(dst *image.Paletted, el model.Element) {
-	w, h, t := el.Width, el.Height, el.Thickness
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
-	if t < 1 {
-		t = 1
-	}
-	img := newSprite(w, h)
-	ink := inkIndex(el.Black)
+	w := max(el.Width, 1)
+	h := max(el.Height, 1)
+	t := max(el.Thickness, 1)
 	var x0, y0, x1, y1 float64
 	if el.RightLean {
 		x0, y0 = 0.5, float64(h)-0.5
@@ -79,30 +69,46 @@ func drawDiagonal(dst *image.Paletted, el model.Element) {
 		x1, y1 = float64(w)-0.5, float64(h)-0.5
 	}
 	half := float64(t) / 2
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			if distToSegment(float64(x)+0.5, float64(y)+0.5, x0, y0, x1, y1) <= half {
-				img.SetColorIndex(x, y, ink)
+	fillClipped(dst, el, w, h, func(x, y int) bool {
+		return distToSegment(float64(x)+0.5, float64(y)+0.5, x0, y0, x1, y1) <= half
+	}, inkIndex(el.Black))
+}
+
+// fillClipped paints a w×h shape straight onto dst, placed the way
+// placeUnrotated places a sprite. inside reports whether a shape-local pixel
+// gets ink. Only pixels that land on the canvas are visited, so the cost and
+// memory stay bounded by the label size whatever the shape's declared size.
+func fillClipped(dst *image.Paletted, el model.Element, w, h int, inside func(x, y int) bool, ink byte) {
+	ox, oy := el.X, el.Y
+	if el.Typeset {
+		oy -= h - 1
+	}
+	b := dst.Bounds()
+	minX, maxX := max(ox, b.Min.X), min(ox+w, b.Max.X)
+	minY, maxY := max(oy, b.Min.Y), min(oy+h, b.Max.Y)
+	for y := minY; y < maxY; y++ {
+		for x := minX; x < maxX; x++ {
+			if inside(x-ox, y-oy) {
+				paint(dst, x, y, ink, el.Reverse)
 			}
 		}
 	}
-	placeUnrotated(dst, el, img)
 }
 
-func drawGraphic(dst *image.Paletted, el model.Element) {
+func drawGraphic(dst *image.Paletted, el model.Element) []model.Warning {
 	if el.RowBytes <= 0 || len(el.Graphic) < el.RowBytes {
-		return
+		return nil
 	}
 	w := el.RowBytes * 8
 	h := len(el.Graphic) / el.RowBytes
 	if oversized(w, h) {
-		return
+		return []model.Warning{tooLarge(el, w, h)}
 	}
 	img := newSprite(w, h)
 	for i, b := range el.Graphic[:h*el.RowBytes] {
 		row := i / el.RowBytes
 		col := (i % el.RowBytes) * 8
-		for bit := 0; bit < 8; bit++ {
+		for bit := range 8 {
 			if b&(0x80>>uint(bit)) != 0 {
 				img.SetColorIndex(col+bit, row, pixBlack)
 			} else {
@@ -111,32 +117,7 @@ func drawGraphic(dst *image.Paletted, el model.Element) {
 		}
 	}
 	placeUnrotated(dst, el, img)
-}
-
-func roundedBox(w, h, thickness, radius int, black bool) *image.Paletted {
-	img := newSprite(w, h)
-	ink := inkIndex(black)
-	filled := thickness >= w || thickness >= h
-	innerW := w - 2*thickness
-	innerH := h - 2*thickness
-	innerR := radius - thickness
-	if innerR < 0 {
-		innerR = 0
-	}
-	if innerW <= 0 || innerH <= 0 {
-		filled = true
-	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			if !inRound(x, y, w, h, radius) {
-				continue
-			}
-			if filled || !inRound(x-thickness, y-thickness, innerW, innerH, innerR) {
-				img.SetColorIndex(x, y, ink)
-			}
-		}
-	}
-	return img
+	return nil
 }
 
 func cornerRadius(rounding, w, h int) int {

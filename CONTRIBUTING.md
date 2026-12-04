@@ -4,14 +4,14 @@ Thanks for helping zplstudio read more of the ZPL that shows up on real labels.
 
 ## Setup
 
-Go 1.22 or newer. Clone the repository and run:
+Go 1.27 or newer. Clone the repository and run:
 
 ```bash
 go test -race ./...
 make lint
 ```
 
-`make lint` runs `go vet` and `staticcheck` when `staticcheck` is on `PATH`. Docker is optional and used by `make docker-build`.
+`make lint` checks formatting and runs `go vet`, `staticcheck`, and `govulncheck` at the versions CI uses. Docker is optional and used by `make docker-build`.
 
 The preview page is plain HTML, CSS, and JavaScript in `web/`. There is no frontend build.
 
@@ -22,7 +22,7 @@ make test
 make fuzz
 ```
 
-`make fuzz` runs the parser fuzzer for 30 seconds. It must not panic.
+`make fuzz` runs the parser and renderer fuzzers for 30 seconds each. They must not panic.
 
 Golden images live in `testdata/golden/` and match every file in `examples/` at 8 dpmm. After a renderer change that should alter those images:
 
