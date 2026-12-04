@@ -19,6 +19,7 @@ type Server struct {
 	log     *slog.Logger
 	version string
 	handler http.Handler
+	slots   chan struct{} // one token per render allowed to run at once
 }
 
 // New builds a server. A nil logger discards logs.
@@ -27,7 +28,7 @@ func New(cfg Config, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(io.Discard, &slog.HandlerOptions{Level: slog.Level(1000)}))
 	}
-	s := &Server{cfg: cfg, log: logger, version: version.Version}
+	s := &Server{cfg: cfg, log: logger, version: version.Version, slots: make(chan struct{}, cfg.MaxConcurrency)}
 	s.handler = withMiddleware(logger, cfg, s.routes())
 	return s
 }

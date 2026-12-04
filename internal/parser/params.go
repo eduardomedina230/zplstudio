@@ -1,14 +1,21 @@
 package parser
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
 	"github.com/eduardomedina230/zplstudio/internal/model"
 )
 
+// maxParam is the largest magnitude ZPL allows for any numeric command
+// parameter (^FO, ^GB, ^PW, ^BC height, and so on all top out at 32000).
+// Clamping here keeps hostile values from reaching the renderer.
+const maxParam = 32000
+
 type scanner struct {
-	s string
+	s       string
+	clamped bool
 }
 
 func newScanner(s string) *scanner {
@@ -61,6 +68,13 @@ func (p *scanner) integer() (int, bool) {
 	}
 	p.s = rest
 	p.skipSep()
+	if n > maxParam {
+		n = maxParam
+		p.clamped = true
+	} else if n < -maxParam {
+		n = -maxParam
+		p.clamped = true
+	}
 	return n, true
 }
 
@@ -72,6 +86,13 @@ func (p *scanner) float() (float64, bool) {
 	}
 	p.s = rest
 	p.skipSep()
+	if n > maxParam {
+		n = maxParam
+		p.clamped = true
+	} else if n < -maxParam {
+		n = -maxParam
+		p.clamped = true
+	}
 	return n, true
 }
 
@@ -146,9 +167,10 @@ func leadingInt(s string) (int, string, bool) {
 		return 0, s, false
 	}
 	n, err := strconv.Atoi(s[:i])
-	if err != nil {
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return 0, s, false
 	}
+	// On overflow Atoi returns the nearest int, which callers then clamp.
 	return n, s[i:], true
 }
 

@@ -258,3 +258,56 @@ func inkIn(img image.Image, x0, y0, x1, y1 int) bool {
 
 // Keep the model import useful if a future assertion needs a constant.
 var _ = model.OrientN
+
+// Shapes larger than the label must not allocate their full declared size.
+// Each of these used to request gigabytes and kill the process.
+func TestHugeShapesAreClippedNotAllocated(t *testing.T) {
+	// The corner of a huge circle that lands on the canvas has no ink, so
+	// this one only has to finish.
+	mustOne(t, "^XA^PW100^LL100^FO0,0^GC32000,16000^FS^XZ")
+	for _, zpl := range []string{
+		"^XA^PW100^LL100^FO0,0^GB32000,32000,2^FS^XZ",
+		"^XA^PW100^LL100^FO0,0^GD32000,32000,3,B,L^FS^XZ",
+		"^XA^PW100^LL100^FT0,99^GB32000,32000,32000^FS^XZ",
+	} {
+		img := mustOne(t, zpl)
+		if countBlack(img) == 0 {
+			t.Errorf("%s: the visible part of the shape was not drawn", zpl)
+		}
+	}
+}
+
+func TestClippedBoxMatchesSmallBox(t *testing.T) {
+	// The on-canvas pixels of a box hanging off the edge are its top-left corner.
+	big := mustOne(t, "^XA^PW50^LL50^FO10,10^GB5000,5000,3^FS^XZ")
+	if !blackAt(big, 10, 10) || !blackAt(big, 49, 12) || !blackAt(big, 12, 49) || blackAt(big, 30, 30) {
+		t.Fatal("clipped hollow box should show only its top and left borders")
+	}
+}
+
+func TestOversizedFieldsWarnInsteadOfCrashing(t *testing.T) {
+	cases := map[string]string{
+		"text":    "^XA^PW100^LL100^FO0,0^A0N,32000,32000^FD" + strings.Repeat("W", 50) + "^FS^XZ",
+		"stretch": "^XA^PW100^LL100^FO0,0^A0N,100,32000^FDWWWW^FS^XZ",
+		"block":   "^XA^PW100^LL100^FO0,0^FB32000,9999,32000^FDa b c d e f g^FS^XZ",
+		"code128": "^XA^PW100^LL100^BY10^FO0,0^BCN,32000^FD" + strings.Repeat("1", 70) + "^FS^XZ",
+	}
+	for name, zpl := range cases {
+		t.Run(name, func(t *testing.T) {
+			parsed := parser.Parse(zpl)
+			_, warns, err := Render(context.Background(), parsed.Labels, Options{DPMM: 8})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, w := range warns {
+				if strings.Contains(w.Message, "render limit") {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("expected a render-limit warning, got %+v", warns)
+			}
+		})
+	}
+}

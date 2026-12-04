@@ -23,7 +23,7 @@ Dots are pixels. Density maps to nominal DPI: 6 → 152, 8 → 203, 12 → 300, 
 
 Text uses the embedded Go Regular face (`golang.org/x/image/font/gofont/goregular`) parsed once and drawn with no hinting, so the PNG does not depend on the host. Barcodes come from `github.com/boombuler/barcode`. PDF pages come from `github.com/go-pdf/fpdf`: one custom page per label, margins zero, the PNG registered at the label size. The PDF creation date is fixed so two runs do not differ by a timestamp. PNG bytes are the golden-test target; PDF bytes are not.
 
-Drawing stops when the request context is canceled. Sides are capped at 12000 pixels and the canvas at 40 million pixels.
+Drawing stops when the request context is canceled. Sides are capped at 12000 pixels and the canvas at 40 million pixels. Numeric command parameters are clamped to the ZPL maximum of 32000 with a warning. Boxes, circles, and diagonals are drawn straight onto the canvas and only over the pixels that land on it, so a huge declared size costs no more than the label. Text, barcodes, and graphics use scratch sprites under the same size cap; a field that would need a larger one is skipped with a warning instead of allocating it.
 
 ## HTTP
 

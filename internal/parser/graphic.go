@@ -164,7 +164,7 @@ func crc16XMODEM(data []byte) uint16 {
 	var crc uint16
 	for _, b := range data {
 		crc ^= uint16(b) << 8
-		for i := 0; i < 8; i++ {
+		for range 8 {
 			if crc&0x8000 != 0 {
 				crc = (crc << 1) ^ 0x1021
 			} else {
@@ -314,7 +314,7 @@ func parseGFArgs(args string) (format byte, binaryCount, total, rowBytes int, da
 		s = s[1:]
 	}
 	nums := [3]int{}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		s = strings.TrimLeft(s, " \t\r\n")
 		if strings.HasPrefix(s, ",") {
 			s = strings.TrimLeft(s[1:], " \t\r\n")
@@ -326,9 +326,6 @@ func parseGFArgs(args string) (format byte, binaryCount, total, rowBytes int, da
 		nums[i] = n
 		s = rest
 	}
-	s = strings.TrimLeft(s, " \t\r\n")
-	if strings.HasPrefix(s, ",") {
-		s = s[1:]
-	}
+	s = strings.TrimPrefix(strings.TrimLeft(s, " \t\r\n"), ",")
 	return format, nums[0], nums[1], nums[2], s, ""
 }

@@ -389,3 +389,20 @@ func hasWarning(res Result, fragment string) bool {
 	}
 	return false
 }
+
+func TestHugeNumbersAreClamped(t *testing.T) {
+	res := Parse("^XA^FO0,0^GC100000,1^FS^FO99999999999999999999999,5^GB5,5^FS^XZ")
+	if len(res.Labels) != 1 || len(res.Labels[0].Elements) != 2 {
+		t.Fatalf("labels: %+v", res.Labels)
+	}
+	els := res.Labels[0].Elements
+	if els[0].Width != maxParam {
+		t.Fatalf("circle diameter: got %d, want %d", els[0].Width, maxParam)
+	}
+	if els[1].X != maxParam {
+		t.Fatalf("overflowing ^FO x: got %d, want %d", els[1].X, maxParam)
+	}
+	if !hasWarning(res, "clamped") {
+		t.Fatalf("expected a clamp warning: %+v", res.Warnings)
+	}
+}

@@ -4,7 +4,7 @@ Self-hosted ZPL to PNG/PDF. Render Zebra labels on your own machine, with no thi
 
 [![CI](https://github.com/eduardomedina230/zplstudio/actions/workflows/ci.yml/badge.svg)](https://github.com/eduardomedina230/zplstudio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go 1.22+](https://img.shields.io/badge/go-1.22%2B-00ADD8)](https://go.dev/)
+[![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8)](https://go.dev/)
 
 ![Web preview](docs/screenshot.png)
 
@@ -53,6 +53,8 @@ zplstudio version
 | `ZPLSTUDIO_MAX_BODY_BYTES` | `5242880` | Request body limit (`5MB` is also accepted) |
 | `ZPLSTUDIO_TIMEOUT` | `10s` | Request timeout |
 | `ZPLSTUDIO_MAX_LABELS` | `50` | Maximum `^XA` blocks per request |
+| `ZPLSTUDIO_MAX_PIXELS` | `100000000` | Maximum summed label area (dots) per render request |
+| `ZPLSTUDIO_MAX_CONCURRENCY` | CPU count | Renders allowed at once; others wait until their timeout, then get 503 |
 | `ZPLSTUDIO_CORS_ORIGINS` | empty | Comma-separated origins; empty disables CORS |
 | `ZPLSTUDIO_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 

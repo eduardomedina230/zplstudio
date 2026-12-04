@@ -20,7 +20,6 @@ func TestGoldenExamples(t *testing.T) {
 		t.Fatal("no examples")
 	}
 	for _, path := range examples {
-		path := path
 		name := strings.TrimSuffix(filepath.Base(path), ".zpl")
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(path)

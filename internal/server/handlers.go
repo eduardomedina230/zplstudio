@@ -71,7 +71,7 @@ func (s *Server) handleAsset(name, contentType string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		data, err := web.Files.ReadFile(name)
 		if err != nil {
-			writeError(w, http.StatusNotFound, "bad input", "asset not found")
+			writeError(w, http.StatusNotFound, "not found", "asset not found")
 			return
 		}
 		w.Header().Set("Content-Type", contentType)
@@ -97,6 +97,14 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad input", "zpl is empty")
 		return
 	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-r.Context().Done():
+		w.Header().Set("Retry-After", "1")
+		writeError(w, http.StatusServiceUnavailable, "busy", "the server is rendering other labels; retry shortly")
+		return
+	}
 	parsed := parser.Parse(job.zpl)
 	if len(parsed.Labels) == 0 {
 		writeError(w, http.StatusBadRequest, "bad input", "no label found; a label starts with ^XA and ends with ^XZ")
@@ -107,9 +115,10 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	imgs, warns, err := render.Render(r.Context(), parsed.Labels, render.Options{
-		DPMM:       job.dpmm,
-		WidthInch:  job.width,
-		HeightInch: job.height,
+		DPMM:           job.dpmm,
+		WidthInch:      job.width,
+		HeightInch:     job.height,
+		MaxTotalPixels: s.cfg.MaxPixels,
 	})
 	warns = append(parsed.Warnings, warns...)
 	if err != nil {
@@ -180,8 +189,7 @@ func (s *Server) readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool)
 		st.SHA256 = hex.EncodeToString(sum[:])
 	}
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, "too large", "request body exceeds the configured limit")
 			return nil, false
 		}

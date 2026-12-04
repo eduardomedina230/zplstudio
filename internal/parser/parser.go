@@ -37,6 +37,10 @@ func Parse(input string) Result {
 		name := string(tok.prefix) + tok.code
 		p.res.Commands = append(p.res.Commands, Command{Name: name, Position: tok.pos})
 		p.dispatch(tok, name)
+		if p.sc != nil && p.sc.clamped {
+			p.warn(name, tok.pos, "a numeric parameter was clamped to the ZPL limit of 32000")
+		}
+		p.sc = nil
 	}
 	if p.inLabel {
 		p.warn("^XA", p.labelStart, "label is missing ^XZ and was closed automatically")
@@ -92,6 +96,15 @@ type parser struct {
 	rowBytes               int
 	graphic                []byte
 	graphicOK              bool
+
+	sc *scanner // scanner of the command being dispatched
+}
+
+// scan returns a parameter scanner for tok and remembers it so Parse can
+// warn when a value was clamped.
+func (p *parser) scan(tok token) *scanner {
+	p.sc = newScanner(tok.args)
+	return p.sc
 }
 
 func (p *parser) warn(command string, pos int, message string) {
@@ -229,7 +242,7 @@ func (p *parser) resetField() {
 }
 
 func (p *parser) cmdOrigin(tok token, typeset bool) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	x, xOK := sc.integer()
 	y, yOK := sc.integer()
 	if !xOK {
@@ -275,7 +288,7 @@ func (p *parser) cmdFS(tok token) {
 
 func (p *parser) cmdFH(tok token) {
 	ind := byte('_')
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	rest := sc.rest()
 	if rest != "" {
 		ind = rest[0]
@@ -284,7 +297,7 @@ func (p *parser) cmdFH(tok token) {
 }
 
 func (p *parser) cmdFB(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	width, widthOK := sc.integer()
 	lines, linesOK := sc.integer()
 	spacing, spacingOK := sc.integer()
@@ -322,7 +335,7 @@ func (p *parser) cmdFB(tok token, name string) {
 }
 
 func (p *parser) cmdFW(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	if sc.empty() {
 		p.defOrient = model.OrientN
 		return
@@ -339,7 +352,7 @@ func (p *parser) cmdFW(tok token, name string) {
 }
 
 func (p *parser) cmdLH(tok token) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	x, xOK := sc.integer()
 	y, yOK := sc.integer()
 	if !xOK {
@@ -353,7 +366,7 @@ func (p *parser) cmdLH(tok token) {
 }
 
 func (p *parser) cmdLR(tok token) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	if sc.empty() {
 		p.labelReverse = true
 		return
@@ -367,7 +380,7 @@ func (p *parser) cmdLR(tok token) {
 }
 
 func (p *parser) cmdPW(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	n, ok := sc.integer()
 	if !ok || n <= 0 {
 		p.warn(name, tok.pos, "print width must be a positive number of dots")
@@ -377,7 +390,7 @@ func (p *parser) cmdPW(tok token, name string) {
 }
 
 func (p *parser) cmdLL(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	n, ok := sc.integer()
 	if !ok || n <= 0 {
 		p.warn(name, tok.pos, "label length must be a positive number of dots")
@@ -387,7 +400,7 @@ func (p *parser) cmdLL(tok token, name string) {
 }
 
 func (p *parser) cmdCI(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	n, ok := sc.integer()
 	if !ok {
 		p.warn(name, tok.pos, "character set id is missing; the previous encoding was kept")
@@ -397,7 +410,7 @@ func (p *parser) cmdCI(tok token, name string) {
 }
 
 func (p *parser) cmdCF(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	id := ""
 	rest := strings.TrimLeft(sc.s, " \t")
 	if rest != "" && (isCodeChar(rest[0]) || rest[0] == '@') {
@@ -433,7 +446,7 @@ func (p *parser) cmdCF(tok token, name string) {
 }
 
 func (p *parser) cmdFont(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	var orient model.Orientation
 	orientSet := false
 	if o, ok := sc.orientation(); ok {
@@ -461,7 +474,7 @@ func (p *parser) cmdFont(tok token, name string) {
 }
 
 func (p *parser) cmdGB(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	w, _ := sc.integer()
 	h, _ := sc.integer()
 	t, tOK := sc.integer()
@@ -487,7 +500,7 @@ func (p *parser) cmdGB(tok token, name string) {
 }
 
 func (p *parser) cmdGC(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	d, dOK := sc.integer()
 	t, tOK := sc.integer()
 	black, blackOK := sc.colorBlack()
@@ -509,7 +522,7 @@ func (p *parser) cmdGC(tok token, name string) {
 }
 
 func (p *parser) cmdGD(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	w, _ := sc.integer()
 	h, _ := sc.integer()
 	t, tOK := sc.integer()
@@ -546,7 +559,7 @@ func (p *parser) cmdGD(tok token, name string) {
 }
 
 func (p *parser) cmdBY(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	w, wOK := sc.integer()
 	ratio, ratioOK := sc.float()
 	h, hOK := sc.integer()
@@ -572,7 +585,7 @@ func (p *parser) cmdBY(tok token, name string) {
 }
 
 func (p *parser) cmdBC(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	p.sym = model.SymCode128
 	p.pending = model.KindBarcode
 	p.applyLinearOrient(sc)
@@ -593,7 +606,7 @@ func (p *parser) cmdBC(tok token, name string) {
 }
 
 func (p *parser) cmdB3(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	p.sym = model.SymCode39
 	p.pending = model.KindBarcode
 	p.applyLinearOrient(sc)
@@ -614,7 +627,7 @@ func (p *parser) cmdB3(tok token, name string) {
 }
 
 func (p *parser) cmdBE(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	p.sym = model.SymEAN13
 	p.pending = model.KindBarcode
 	p.applyLinearOrient(sc)
@@ -632,7 +645,7 @@ func (p *parser) cmdBE(tok token, name string) {
 }
 
 func (p *parser) cmdBQ(tok token, name string) {
-	sc := newScanner(tok.args)
+	sc := p.scan(tok)
 	p.sym = model.SymQR
 	p.pending = model.KindBarcode
 	p.applyLinearOrient(sc)
