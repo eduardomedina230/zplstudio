@@ -1,0 +1,10 @@
+^XA
+^CI28
+^PW406
+^LL406
+^LH0,0
+^FX Sample square QR label.
+^FO24,24^A0N,36,36^FDEtiqueta QR^FS
+^FO24,72^A0N,22,22^FDInventario local^FS
+^FO24,120^BQN,2,6^FDQA,SKU-ESP-001^FS
+^XZ
