@@ -1,0 +1,113 @@
+// Package model holds the label description produced by the parser and
+// consumed by the renderer.
+package model
+
+// Kind identifies a printable field.
+type Kind int
+
+const (
+	KindText Kind = iota + 1
+	KindBox
+	KindCircle
+	KindDiagonal
+	KindBarcode
+	KindGraphic
+)
+
+// Orientation is a clockwise ZPL field rotation.
+type Orientation int
+
+const (
+	// OrientN is 0 degrees, left to right.
+	OrientN Orientation = iota
+	// OrientR is 90 degrees clockwise, top to bottom.
+	OrientR
+	// OrientI is 180 degrees.
+	OrientI
+	// OrientB is 270 degrees clockwise, bottom to top.
+	OrientB
+)
+
+// Justify is the alignment of a ^FB text block.
+type Justify int
+
+const (
+	JustifyLeft Justify = iota
+	JustifyCenter
+	JustifyRight
+	JustifyJustified
+)
+
+// Symbology is a barcode family the renderer can draw.
+type Symbology int
+
+const (
+	SymCode128 Symbology = iota + 1
+	SymCode39
+	SymEAN13
+	SymQR
+)
+
+// FieldBlock is the ^FB text box.
+type FieldBlock struct {
+	Width         int
+	MaxLines      int
+	LineSpacing   int
+	Justify       Justify
+	HangingIndent int
+}
+
+// Element is one field. X and Y are in dots and already include ^LH.
+type Element struct {
+	Kind     Kind
+	X        int
+	Y        int
+	Typeset  bool
+	Orient   Orientation
+	Reverse  bool
+	Command  string
+	Position int
+
+	Text       string
+	FontHeight int
+	FontWidth  int
+	Block      *FieldBlock
+
+	Width     int
+	Height    int
+	Thickness int
+	Black     bool
+	Rounding  int
+	RightLean bool
+
+	Symbology       Symbology
+	ModuleWidth     int
+	Ratio           float64
+	BarHeight       int
+	Interpret       bool
+	InterpretAbove  bool
+	CheckDigit      bool
+	Magnification   int
+	ErrorCorrection byte
+	QRModel         int
+
+	RowBytes int
+	Graphic  []byte
+}
+
+// Label is one ^XA … ^XZ format.
+type Label struct {
+	PrintWidth  int
+	LabelLength int
+	HomeX       int
+	HomeY       int
+	Reverse     bool
+	Elements    []Element
+}
+
+// Warning is a problem that did not stop parsing or drawing.
+type Warning struct {
+	Command  string `json:"command"`
+	Position int    `json:"position"`
+	Message  string `json:"message"`
+}
