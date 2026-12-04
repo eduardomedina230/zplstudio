@@ -10,6 +10,8 @@ Renders one or more `^XA` … `^XZ` labels.
 
 Raw ZPL when `Content-Type` is missing, `text/plain`, `text/x-zpl`, `application/octet-stream`, `application/x-www-form-urlencoded`, or any other `text/*` type. `curl --data-binary` sends `application/x-www-form-urlencoded`, and that is accepted as raw ZPL.
 
+ZPL copied out of a JSON payload or a log is accepted too: when the text has no real line breaks but contains literal `\n` sequences (optionally wrapped in double quotes), `\n`, `\r`, `\t`, `\"`, `\\`, and `\uXXXX` are unescaped before parsing and a warning with command `input` says so. Other backslash sequences, such as the `\&` line break inside `^FB` data, are kept.
+
 JSON when `Content-Type` is `application/json`:
 
 ```json

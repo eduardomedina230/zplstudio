@@ -427,3 +427,33 @@ func TestHugeNumbersAreClamped(t *testing.T) {
 		t.Fatalf("expected a clamp warning: %+v", res.Warnings)
 	}
 }
+
+func TestEscapedCopiedZPLIsUnescaped(t *testing.T) {
+	plain := Parse("^XA\n^FO10,10^A0N,20,20^FDJosé \"A\"^FS\n^FO0,0^FB100,2^FDuno\\&dos^FS\n^XZ\n")
+	for _, input := range []string{
+		`^XA\n^FO10,10^A0N,20,20^FDJos\u00e9 \"A\"^FS\n^FO0,0^FB100,2^FDuno\&dos^FS\n^XZ\n`,
+		`"^XA\n^FO10,10^A0N,20,20^FDJosé \"A\"^FS\n^FO0,0^FB100,2^FDuno\&dos^FS\n^XZ\n"`,
+		`^XA\n^FO10,10^A0N,20,20^FDJosé \"A\"^FS\n^FO0,0^FB100,2^FDuno\&dos^FS\n^XZ\n"`,
+	} {
+		res := Parse(input)
+		if len(res.Labels) != 1 || len(res.Labels[0].Elements) != 2 {
+			t.Fatalf("%s: labels %+v", input, res.Labels)
+		}
+		for i, el := range res.Labels[0].Elements {
+			if el.Text != plain.Labels[0].Elements[i].Text {
+				t.Fatalf("%s: field %d is %q, want %q", input, i, el.Text, plain.Labels[0].Elements[i].Text)
+			}
+		}
+		if !hasWarning(res, "unescaped") {
+			t.Fatalf("%s: expected an unescape warning: %+v", input, res.Warnings)
+		}
+	}
+	if hasWarning(plain, "unescaped") {
+		t.Fatal("ZPL with real line breaks must not be unescaped")
+	}
+	// ZPL with real line breaks keeps a literal \n in its field data.
+	kept := Parse("^XA^FDC:\\new^FS\n^XZ")
+	if kept.Labels[0].Elements[0].Text != `C:\new` {
+		t.Fatalf("literal backslash-n in multi-line ZPL changed: %q", kept.Labels[0].Elements[0].Text)
+	}
+}

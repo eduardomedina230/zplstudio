@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
+
 ## 0.1.0 — 2026-12-04
 
 First public release.

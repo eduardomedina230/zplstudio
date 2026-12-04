@@ -23,7 +23,15 @@ type Result struct {
 // Parse converts ZPL source into labels. Unknown commands become warnings.
 // Malformed input never panics.
 func Parse(input string) Result {
+	input, unescaped := unescapeCopiedZPL(input)
 	tokens, warnings := Lex(input)
+	if unescaped {
+		warnings = append([]model.Warning{{
+			Command:  "input",
+			Position: 0,
+			Message:  `the ZPL had escaped \n sequences, as when copied from JSON or a log, and was unescaped first`,
+		}}, warnings...)
+	}
 	p := &parser{
 		res:    Result{Warnings: warnings},
 		fontID: "0",
