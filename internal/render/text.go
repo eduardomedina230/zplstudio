@@ -65,9 +65,40 @@ func drawText(dst *image.Paletted, el model.Element) []model.Warning {
 		sprites[i] = img
 		baselines[i] = base
 	}
-	block, anchorY := composeLines(el, lines, sprites, baselines, st)
-	placeField(dst, el, block, 0, anchorY)
+	block, cell := composeLines(el, lines, sprites, baselines, st)
+	if el.Typeset {
+		placeField(dst, el, block, 0, cell.baseline)
+		return warnings
+	}
+	placeCell(dst, el, block, cell)
 	return warnings
+}
+
+// textCell is where the ZPL cell sits inside a composed text block. The block
+// can be taller than the cell: accents rise above it and descenders hang below.
+type textCell struct {
+	top      int // block row of the cell's top edge
+	height   int // cell height of every line together
+	width    int
+	baseline int // block row of the first line's baseline
+}
+
+// placeCell puts a ^FO text block on the label. ^FO names the top-left corner
+// of the rotated cell, so ink outside the cell (an accent, a parenthesis)
+// spills past the origin the way it does on a printer.
+func placeCell(dst *image.Paletted, el model.Element, block *image.Paletted, cell textCell) {
+	right := max(cell.width, 1) - 1
+	bottom := cell.top + max(cell.height, 1) - 1
+	ax, ay := 0, cell.top
+	switch el.Orient {
+	case model.OrientR:
+		ax, ay = 0, bottom
+	case model.OrientI:
+		ax, ay = right, bottom
+	case model.OrientB:
+		ax, ay = right, cell.top
+	}
+	blitPivot(dst, block, el.X, el.Y, ax, ay, el.Orient, el.Reverse)
 }
 
 const defaultFontPx = 15
@@ -181,12 +212,14 @@ func lastSpace(rs []rune) int {
 	return -1
 }
 
-func composeLines(el model.Element, texts []string, sprites []*image.Paletted, baselines []int, st textStyle) (*image.Paletted, int) {
+func composeLines(el model.Element, texts []string, sprites []*image.Paletted, baselines []int, st textStyle) (*image.Paletted, textCell) {
+	cellH := max(st.cellH, 1)
 	if len(sprites) == 0 {
-		return newSprite(1, 1), 0
+		return newSprite(1, cellH), textCell{height: cellH, width: 1, baseline: cellBaseline(cellH)}
 	}
 	lineH := sprites[0].Bounds().Dy()
-	pitch := lineH
+	ascent := baselines[0]
+	pitch := cellH
 	blockW := 0
 	for _, s := range sprites {
 		if s.Bounds().Dx() > blockW {
@@ -199,7 +232,7 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 		blockW = el.Block.Width
 		indent = el.Block.HangingIndent
 		justify = el.Block.Justify
-		pitch = max(el.FontHeight+el.Block.LineSpacing, 1)
+		pitch = max(cellH+el.Block.LineSpacing, 1)
 	}
 	if blockW < 1 {
 		blockW = 1
@@ -241,11 +274,15 @@ func composeLines(el model.Element, texts []string, sprites []*image.Paletted, b
 		}
 		blitSprite(img, sprites[i], x, y)
 	}
-	anchor := 0
-	if len(baselines) > 0 {
-		anchor = baselines[0]
+	// Each line sprite is the face's full ascent and descent. Its baseline
+	// sits ascent rows down, and cellBaseline rows below the cell top.
+	top := ascent - cellBaseline(cellH)
+	return img, textCell{
+		top:      top,
+		height:   (n-1)*pitch + cellH,
+		width:    blockW,
+		baseline: ascent,
 	}
-	return img, anchor
 }
 
 func drawJustified(dst *image.Paletted, text string, x0, y, avail int, st textStyle) bool {
@@ -395,7 +432,7 @@ func threshold(src *image.Gray) *image.Paletted {
 	dst := newSprite(b.Dx(), b.Dy())
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			if src.GrayAt(x, y).Y < 200 {
+			if src.GrayAt(x, y).Y < 128 {
 				dst.SetColorIndex(x-b.Min.X, y-b.Min.Y, pixBlack)
 			}
 		}

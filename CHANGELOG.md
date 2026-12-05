@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Font 0 and `^A@` draw with ZPL Studio Condensed, a bold condensed face built from Barlow Condensed Bold (OFL). Fonts A–H use their fixed cell sizes.
+- Font 0 is sized like a Zebra's: capitals fill 72% of the cell height and start at the `^FO` origin, in every rotation. Text used to come out about a fifth smaller and sit a few dots low. Small text is binarized at 50% gray, so it no longer looks smudged. Advance widths are fitted per character class to a reference render, so lines come within about 4% of a Zebra's width and the hyphen prints as a spaced dash.
 - ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
 
 ## 0.1.0 — 2026-12-04

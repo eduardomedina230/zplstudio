@@ -331,3 +331,34 @@ func TestOversizedFieldsWarnInsteadOfCrashing(t *testing.T) {
 		})
 	}
 }
+
+func TestFont0CapitalsFillTheCellFromTheOrigin(t *testing.T) {
+	// A Zebra draws font 0 capitals about 72% of the cell tall, with their
+	// tops on the ^FO origin.
+	img := mustOne(t, "^XA^PW300^LL300^FO50,50^A0N,100,100^FDHI^FS^XZ")
+	x0, y0, _, y1 := inkBounds(img)
+	if x0 < 50 || y0 < 48 || y0 > 52 || y1 < 118 || y1 > 124 {
+		t.Fatalf("capitals span x>=%d y=%d..%d, want x>=50 y≈50..121", x0, y0, y1)
+	}
+	// Rotated 90°, the cell's top edge is on the right and ^FO is the
+	// top-left of the turned cell, so the capitals end at x≈150.
+	rot := mustOne(t, "^XA^PW300^LL300^FO50,50^A0R,100,100^FDHI^FS^XZ")
+	x0, y0, x1, _ := inkBounds(rot)
+	if y0 < 50 || x1 < 146 || x1 > 152 || x0 < 74 || x0 > 82 {
+		t.Fatalf("rotated capitals span x=%d..%d y>=%d, want x≈78..149 y>=50", x0, x1, y0)
+	}
+}
+
+func inkBounds(img image.Image) (x0, y0, x1, y1 int) {
+	b := img.Bounds()
+	x0, y0, x1, y1 = b.Max.X, b.Max.Y, -1, -1
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if blackAt(img, x, y) {
+				x0, y0 = min(x0, x), min(y0, y)
+				x1, y1 = max(x1, x), max(y1, y)
+			}
+		}
+	}
+	return x0, y0, x1, y1
+}

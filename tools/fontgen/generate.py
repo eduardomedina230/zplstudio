@@ -33,11 +33,18 @@ OFL_OUT = OUT.parent / "OFL.txt"
 FAMILY = "ZPL Studio Condensed"
 PS_NAME = "ZPLStudioCondensed"
 CELL_DOTS = 100
+# Share of a ZPL cell that capitals fill on a Zebra. Keep in step with
+# capPerCell in internal/render/font.go.
+CAP_PER_CELL = 0.72
+# Glyphs whose outline is scaled by this much at most; the rest of the new
+# advance goes to the sidebearings. Font 0 draws a hyphen as a short dash with
+# room on both sides, not as a bar that fills its cell.
+OUTLINE_SCALE_CAP = {"-": 1.6, "\u00ad": 1.6}
 
 
-def cell_units(font: TTFont) -> int:
-    hhea = font["hhea"]
-    return int(hhea.ascent) - int(hhea.descent)
+def cell_units(font: TTFont) -> float:
+    """Font units in one ZPL cell: the cap height is CAP_PER_CELL of it."""
+    return font["OS/2"].sCapHeight / CAP_PER_CELL
 
 
 def barlow_widths(font: TTFont) -> dict[str, float]:
@@ -129,15 +136,15 @@ def write_calibration(path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def scaled_glyph(glyphset, name: str, sx: float):
-    """Return a simple glyph scaled on x, or None when the source has no outline."""
+def scaled_glyph(glyphset, name: str, sx: float, dx: float = 0.0):
+    """Return a simple glyph scaled on x and shifted by dx, or None when the source has no outline."""
     rec = DecomposingRecordingPen(glyphset)
     glyphset[name].draw(rec)
     if not rec.value:
         return None
     pen = TTGlyphPen(None)
     for op, pts in rec.value:
-        scaled = tuple((x * sx, y) for x, y in pts)
+        scaled = tuple((x * sx + dx, y) for x, y in pts)
         if op == "moveTo":
             pen.moveTo(scaled[0])
         elif op == "lineTo":
@@ -202,12 +209,15 @@ def retarget(font: TTFont, widths: dict[str, float]) -> None:
     glyphset = font.getGlyphSet()
     unit = cell_units(font)
     by_glyph: dict[str, float] = {}
+    outline_cap: dict[str, float] = {}
     for ch, dots in widths.items():
         name = cmap.get(ord(ch))
         if name is None:
             print(f"warning: {ch!r} is not in the source font", file=sys.stderr)
             continue
         by_glyph[name] = dots * unit / CELL_DOTS
+        if ch in OUTLINE_SCALE_CAP:
+            outline_cap[name] = OUTLINE_SCALE_CAP[ch]
     rebuilt: dict[str, object] = {}
     metrics: dict[str, tuple[int, int]] = {}
     for name in list(glyf.keys()):
@@ -219,8 +229,13 @@ def retarget(font: TTFont, widths: dict[str, float]) -> None:
         else:
             sx = 1.0
             new_adv = adv
-        new_lsb = int(round(lsb * sx))
-        glyph = scaled_glyph(glyphset, name, sx)
+        dx = 0.0
+        if name in outline_cap and sx > outline_cap[name]:
+            # Keep the dash centered in its wider advance.
+            sx = outline_cap[name]
+            dx = (new_adv - adv * sx) / 2
+        new_lsb = int(round(lsb * sx + dx))
+        glyph = scaled_glyph(glyphset, name, sx, dx)
         if glyph is not None:
             rebuilt[name] = glyph
         elif hasattr(glyf[name], "removeHinting"):

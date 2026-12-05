@@ -1,6 +1,6 @@
 # ZPL Studio Condensed
 
-Font 0 on a Zebra is a condensed bold proportional face. zplstudio does not ship that typeface. It ships **ZPL Studio Condensed**, built from [Barlow Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) (SIL Open Font License). The outlines are Barlow's. The advance width of each glyph is scaled, contour and sidebearings together, so a cell 100 dots tall has the width in `widths.csv`. The letterforms are metric-compatible with a calibration table, not identical to the printer.
+Font 0 on a Zebra is a condensed bold proportional face. zplstudio does not ship that typeface. It ships **ZPL Studio Condensed**, built from [Barlow Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) (SIL Open Font License). The outlines are Barlow's. The advance width of each glyph is scaled, contour and sidebearings together, so a cell 100 dots tall has the width in `widths.csv`. A cell is sized the way a Zebra sizes font 0: capitals fill 72% of its height and start at its top, so `^A0N,100,100` draws capitals 72 dots tall (`CAP_PER_CELL` in `generate.py`, `capPerCell` in `internal/render/font.go`). The letterforms are metric-compatible with a calibration table, not identical to the printer.
 
 `OFL.txt` is the license. The reserved name Barlow is not used as the font name. `internal/render/fonts/zplstudio-condensed.ttf` is the generated file the binary embeds.
 
@@ -28,4 +28,6 @@ The measurer finds each ink band and takes the character pitch from the column a
 
 `python3 tools/fontgen/measure.py --self-test` checks pitch detection on a synthetic strip.
 
-There is no reference scan in the repository yet, so the committed `widths.csv` is Barlow's own advances at a 100-dot cell (`global_factor=1`). That is a condensed bold starting point, not a measurement from a Zebra.
+There is no printer scan in the repository yet. The committed `widths.csv` is Barlow's advances scaled by character class, fitted to the total line widths of a real shipping label (58 font 0 lines) as rendered by another ZPL engine: letters and digits ×1.124, lowercase ×1.035, space ×1.667, hyphen ×2.53, and `$ ( ) , . / : ;` ×0.717. Only whole-line widths were compared, no glyph shapes. Line widths land within about 4% of that render. A printer scan through `measure.py` replaces these rows with real measurements.
+
+`OUTLINE_SCALE_CAP` in `generate.py` limits how far a glyph's outline is stretched. The hyphen's outline grows at most 1.6×; the rest of its wider advance is split between its sidebearings, so it prints as a short dash with room on both sides.

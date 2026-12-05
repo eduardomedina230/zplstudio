@@ -3,6 +3,7 @@ package render
 import (
 	_ "embed"
 	"fmt"
+	"math"
 	"sync"
 
 	"golang.org/x/image/font"
@@ -15,8 +16,13 @@ import (
 var condensedTTF []byte
 
 // ZPL Studio Condensed is Barlow Condensed Bold with advance widths taken
-// from tools/fontgen/widths.csv. The ZPL height is the whole cell
-// (ascent + descent), not the cap height.
+// from tools/fontgen/widths.csv.
+//
+// A ZPL font height is the character cell. On a Zebra, font 0 capitals fill
+// about 72% of it and their tops sit on the field origin, so the face is
+// scaled by cap height and the baseline sits capPerCell of the way down the
+// cell. Accents and parentheses may print a little above the origin.
+const capPerCell = 0.72
 
 var (
 	fontOnce sync.Once
@@ -25,7 +31,7 @@ var (
 	faceMu   sync.Mutex
 
 	ratioOnce sync.Once
-	cellPerEm = 1.0
+	capPerEm  = 0.7
 )
 
 func loadFont() (*opentype.Font, error) {
@@ -35,36 +41,37 @@ func loadFont() (*opentype.Font, error) {
 	return embedded, embedErr
 }
 
-// cellPerEmDots is (ascent+descent) / em at any size. ZPL's height is that cell.
-func cellPerEmDots() float64 {
+// capHeightPerEm is the face's cap height as a share of its em.
+func capHeightPerEm() float64 {
 	ratioOnce.Do(func() {
 		fnt, err := loadFont()
 		if err != nil {
 			return
 		}
 		face, err := opentype.NewFace(fnt, &opentype.FaceOptions{
-			Size:    100,
+			Size:    1000,
 			DPI:     72,
 			Hinting: font.HintingNone,
 		})
 		if err != nil {
 			return
 		}
-		m := face.Metrics()
-		cell := float64(m.Ascent.Round() + m.Descent.Round())
-		if cell >= 1 {
-			cellPerEm = cell / 100
+		defer closeFace(face)
+		if c := float64(face.Metrics().CapHeight) / 64 / 1000; c > 0 {
+			capPerEm = c
 		}
 	})
-	return cellPerEm
+	return capPerEm
 }
 
+// emForCell is the em size, in dots, that fills a ZPL cell of that height.
 func emForCell(cell float64) float64 {
-	ratio := cellPerEmDots()
-	if ratio <= 0 {
-		return cell
-	}
-	return cell / ratio
+	return cell * capPerCell / capHeightPerEm()
+}
+
+// cellBaseline is the distance from the top of a ZPL cell to its baseline.
+func cellBaseline(cell int) int {
+	return int(math.Round(float64(cell) * capPerCell))
 }
 
 // bitmap cell sizes from the ZPL programming guide, height × width in dots.
@@ -99,7 +106,8 @@ type textStyle struct {
 	scaleX float64
 	mono   bool
 	cellW  int
-	cellH  int
+	// cellH is the ZPL cell height in dots, for every font.
+	cellH int
 }
 
 func newStyle(el model.Element) (textStyle, []model.Warning) {
@@ -138,7 +146,7 @@ func newStyle(el model.Element) (textStyle, []model.Warning) {
 			Message:  fmt.Sprintf("font %s uses font 0 metrics", id),
 		})
 	}
-	return textStyle{em: emForCell(float64(h)), scaleX: float64(w) / float64(h)}, warnings
+	return textStyle{em: emForCell(float64(h)), scaleX: float64(w) / float64(h), cellH: h}, warnings
 }
 
 func (st textStyle) measure(text string) int {
