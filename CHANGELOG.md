@@ -4,6 +4,8 @@
 
 - Font 0 and `^A@` draw with ZPL Studio Condensed, a bold condensed face built from Barlow Condensed Bold (OFL). Fonts A–H use their fixed cell sizes.
 - Font 0 is sized like a Zebra's: capitals fill 72% of the cell height and start at the `^FO` origin, in every rotation. Text used to come out about a fifth smaller and sit a few dots low. Small text is binarized at 50% gray, so it no longer looks smudged. Advance widths are fitted per character class to a reference render, so lines come within about 4% of a Zebra's width and the hyphen prints as a spaced dash.
+- `^SN`, `^SF`, and `^PQ`: a label with serialized fields is drawn once per `^PQ` copy (up to 50), with counters and barcode data advancing on each, so a "001/002" package label also shows its "002/002" copy.
+- Linear barcodes start at the field origin with no quiet zone, as on a printer. They used to sit 10 modules to the right (or below, when rotated) and paint white over whatever was beside them; bar spaces now print nothing.
 - ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
 
 ## 0.1.0 — 2026-12-04

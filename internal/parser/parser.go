@@ -105,6 +105,11 @@ type parser struct {
 	rowBytes               int
 	graphic                []byte
 	graphicOK              bool
+	serial                 *model.Serial
+
+	quantity    int // ^PQ copies of the current label
+	replicates  int // ^PQ labels per serial number
+	extraCopies int // serialized copies added so far, across labels
 
 	sc *scanner // scanner of the command being dispatched
 }
@@ -130,6 +135,12 @@ func (p *parser) dispatch(tok token, name string) {
 		p.cmdXA(tok)
 	case "XZ":
 		p.cmdXZ(tok)
+	case "SN":
+		p.cmdSN(tok)
+	case "SF":
+		p.cmdSF(tok)
+	case "PQ":
+		p.cmdPQ(tok)
 	case "FO":
 		p.cmdOrigin(tok, false)
 	case "FT":
@@ -202,6 +213,7 @@ func (p *parser) cmdXA(tok token) {
 	p.resetField()
 	p.originX, p.originY = 0, 0
 	p.typeset = false
+	p.quantity, p.replicates = 1, 0
 }
 
 func (p *parser) cmdXZ(tok token) {
@@ -217,7 +229,7 @@ func (p *parser) closeLabel() {
 	p.label.LabelLength = p.ll
 	p.label.HomeX = p.homeX
 	p.label.HomeY = p.homeY
-	p.res.Labels = append(p.res.Labels, p.label)
+	p.res.Labels = append(p.res.Labels, p.serialCopies()...)
 	p.label = model.Label{}
 	p.inLabel = false
 	p.resetField()
@@ -250,6 +262,7 @@ func (p *parser) resetField() {
 	p.rowBytes = 0
 	p.graphic = nil
 	p.graphicOK = false
+	p.serial = nil
 }
 
 func (p *parser) cmdOrigin(tok token, typeset bool) {
@@ -752,6 +765,7 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		Reverse:  p.reverse || p.labelReverse,
 		Command:  p.fieldCommand,
 		Position: p.fieldPos,
+		Serial:   p.serial,
 	}
 	if p.fieldOrientSet {
 		el.Orient = p.fieldOrient

@@ -32,11 +32,11 @@ Printer state (`^PW`, `^LL`, `^LH`, `^CF`, `^BY`, `^FW`, `^CI`, `^LR`) carries f
 | `^FT` | supported | For text and barcodes, the point is the baseline-left or the bottom row, then rotation is applied around it. For boxes, circles, diagonals, and graphics, `y` is the bottom row of an unrotated element. |
 | `^FD` `^FS` | supported | Field data runs until `^FS`. Only a trailing CR or LF is trimmed. A second `^FD` in the same field warns and replaces the data. |
 | `^FH` | supported | Hex escapes. The default indicator is `_`, so `_C3_A9` is UTF-8 é when `^CI28` is active. The indicator can be changed. |
-| `^FR` | supported | Reverse print. The dots the field prints are XOR-ed onto the label; its white pixels (bar spaces, quiet zones, 0 bits of `^GF`) leave the label unchanged. |
+| `^FR` | supported | Reverse print. The dots the field prints are XOR-ed onto the label; its white pixels (bar spaces, 0 bits of `^GF`) leave the label unchanged. |
 | `^FB` | supported | Block `width,maxLines,lineSpacing,justification,hangingIndent`. Justification is `L`, `C`, `R`, `J` (and `0`, `1`, `2`). `\&` and newlines break lines. A non-positive width warns and is ignored. |
 | `^FW` | partial | Default field orientation `N`, `R`, `I`, or `B`. The justification parameter is parsed and is not used as a layout default. |
 | `^CF` | partial | Default font id, height, and width. `0` and `@` use the proportional face. `A`–`H` use the monospaced cells below. Any other id is drawn with font 0 metrics and a warning. |
-| `^A` | partial | `^A0` and `^A@` set height, width, and orientation `N/R/I/B`. The height is the whole cell, not the cap height. Advances come from ZPL Studio Condensed (Barlow Condensed Bold, OFL, with per-character widths from `tools/fontgen/widths.csv`). The shapes match that source face, not Zebra's CG Triumvirate. A different width scales every advance by width/height. `^A@` accepts a printer font name and does not load that file. `^AA`–`^AH` snap to an integer multiple of the base cell: A 9×5, B 11×7, C 18×10, D 18×10, E 28×15, F 26×13, G 60×40, H 21×13. A size below the base cell stays at one multiple. |
+| `^A` | partial | `^A0` and `^A@` set height, width, and orientation `N/R/I/B`. The height is the cell: capitals fill 72% of it and their tops sit on the `^FO` origin, as on a Zebra; accents and parentheses can rise a little above it. Advances come from ZPL Studio Condensed (Barlow Condensed Bold, OFL, with per-character widths from `tools/fontgen/widths.csv`). The shapes match that source face, not Zebra's CG Triumvirate. A different width scales every advance by width/height. `^A@` accepts a printer font name and does not load that file. `^AA`–`^AH` snap to an integer multiple of the base cell: A 9×5, B 11×7, C 18×10, D 18×10, E 28×15, F 26×13, G 60×40, H 21×13. A size below the base cell stays at one multiple. |
 
 Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clockwise. For `^FO`, the origin is the top-left of the axis-aligned box after rotation.
 
@@ -54,6 +54,8 @@ Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clock
 
 `^BY` sets the module width, the wide/narrow ratio, and the default bar height used by later barcodes.
 
+As on a printer, a linear barcode's first bar sits on the field origin and no quiet zone is added: leave that room in the layout. Bar spaces print nothing, so whatever is under the symbol shows through them.
+
 | Command | Status | Notes |
 | --- | --- | --- |
 | `^BY` | partial | Module width and bar height are used. The ratio is stored. The Code 39 encoder keeps its own ratio. |
@@ -61,6 +63,14 @@ Rotation `N` is upright, `R` is 90° clockwise, `I` is 180°, `B` is 270° clock
 | `^B3` | partial | Code 39. Orientation, check digit, height, and interpretation line are used. Full ASCII is selected only when the data needs it. |
 | `^BE` | partial | EAN-13. Orientation, height, and interpretation line are used. |
 | `^BQ` | partial | QR model 2. Magnification, or `^BY` module width when magnification is omitted. Error correction comes from a field prefix such as `QA,` or `MA,` and overrides the `^BQ` parameter. Other models warn and are drawn as model 2. Mask is ignored. |
+
+## Serialization and copies
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `^SN` | partial | `^SNv,n,z` replaces `^FD`. The digits at the end of `v` count by `n` (negative counts down) on each copy. `z=Y` keeps the number's width with leading zeros; otherwise the later numbers are printed without padding. |
+| `^SF` | partial | `^SFa,b` after `^FD`. Mask `a` and increment `b` line up with the right end of the data. Mask characters: `D` decimal, `H` hex, `O` octal, `A` letters, `N` digits then letters, `%` skipped; lowercase writes lowercase. A carry past the leftmost masked position is dropped, so the field wraps. |
+| `^PQ` | partial | `^PQq,p,r,o`. When a label has `^SN` or `^SF` fields, each of its `q` copies is drawn as its own label (page), with the serial number advancing every `r` copies (every copy when `r` is 0). At most 50 copies of one label are drawn, with a warning. Copies of a label without serial fields are identical and drawn once. Pause, cut, and override are ignored. |
 
 ## Graphics
 

@@ -63,7 +63,7 @@ the environment:
   ZPLSTUDIO_PORT             listen port (default 8080)
   ZPLSTUDIO_MAX_BODY_BYTES   request limit, bytes or a 5MB-style suffix (default 5242880)
   ZPLSTUDIO_TIMEOUT          request timeout (default 10s)
-  ZPLSTUDIO_MAX_LABELS       maximum ^XA blocks per request (default 50)
+  ZPLSTUDIO_MAX_LABELS       maximum labels per request, counting ^PQ serial copies (default 50)
   ZPLSTUDIO_CORS_ORIGINS     comma-separated allowed origins; empty disables CORS
   ZPLSTUDIO_LOG_LEVEL        debug, info, warn, or error (default info)
 

@@ -39,8 +39,29 @@ func TestReverseBarcodeLeavesSpacesAlone(t *testing.T) {
 		t.Fatalf("a reversed barcode on white should print the same bars: %d vs %d dots",
 			countBlack(normal), countBlack(reversed))
 	}
-	if blackAt(reversed, 1, 1) {
-		t.Fatal("the quiet zone of a reversed barcode must stay white")
+	// Start B begins with a 2-module bar and a 1-module space: dots 0–3 are
+	// ink and dots 4–5 are not.
+	if !blackAt(reversed, 0, 1) || blackAt(reversed, 4, 1) {
+		t.Fatal("the reversed barcode should start at the origin and keep its spaces white")
+	}
+}
+
+func TestLinearBarcodeStartsAtOriginWithoutQuietZone(t *testing.T) {
+	// A printer puts the first bar on ^FO and draws no quiet zone; the spaces
+	// print nothing, so a box under the symbol shows through them.
+	img := mustOne(t, "^XA^PW400^LL80^BY2^FO20,0^BCN,50,N^FD12345678^FS^XZ")
+	x0, _, _, _ := inkBounds(img)
+	if x0 != 20 {
+		t.Fatalf("first bar at x=%d, want 20", x0)
+	}
+	inverted := mustOne(t, "^XA^PW400^LL80^BY2^FO20,0^BCI,50,N^FD12345678^FS^XZ")
+	x0, _, _, _ = inkBounds(inverted)
+	if x0 != 20 {
+		t.Fatalf("inverted symbol starts at x=%d, want 20", x0)
+	}
+	onBlack := mustOne(t, "^XA^PW400^LL80^FO0,0^GB400,80,80^FS^BY2^FO20,0^BCN,50,N^FD12345678^FS^XZ")
+	if !blackAt(onBlack, 24, 10) {
+		t.Fatal("a bar space must not paint white over the box underneath")
 	}
 }
 

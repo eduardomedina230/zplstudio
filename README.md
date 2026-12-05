@@ -52,7 +52,7 @@ zplstudio version
 | `ZPLSTUDIO_PORT` | `8080` | Listen port |
 | `ZPLSTUDIO_MAX_BODY_BYTES` | `5242880` | Request body limit (`5MB` is also accepted) |
 | `ZPLSTUDIO_TIMEOUT` | `10s` | Request timeout |
-| `ZPLSTUDIO_MAX_LABELS` | `50` | Maximum `^XA` blocks per request |
+| `ZPLSTUDIO_MAX_LABELS` | `50` | Maximum labels per request, counting each serialized `^PQ` copy |
 | `ZPLSTUDIO_MAX_PIXELS` | `100000000` | Maximum summed label area (dots) per render request |
 | `ZPLSTUDIO_MAX_CONCURRENCY` | CPU count | Renders allowed at once; others wait until their timeout, then get 503 |
 | `ZPLSTUDIO_CORS_ORIGINS` | empty | Comma-separated origins; empty disables CORS |
@@ -81,7 +81,7 @@ Font 0 is ZPL Studio Condensed, built from Barlow Condensed Bold (OFL). Its adva
 | `^XA` `^XZ` `^FO` `^FT` `^FD` `^FS` `^FH` `^FR` `^FB` | supported |
 | `^FW` `^LH` `^LR` `^PW` `^LL` `^FX` `^CC` `~CC` `^CT` `~CT` | supported |
 | `^GB` `^GC` `^GD` | supported |
-| `^FM` `^CI` `^CF` `^A0` `^A@` `^AA`–`^AH` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` | partial |
+| `^FM` `^CI` `^CF` `^A0` `^A@` `^AA`–`^AH` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` `^SN` `^SF` `^PQ` | partial |
 | DataMatrix, PDF417, MaxiCode, `~DG` / `^XG` | planned |
 
 Details and the limits of each partial command are in [docs/supported-commands.md](docs/supported-commands.md).

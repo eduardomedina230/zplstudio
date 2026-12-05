@@ -94,6 +94,22 @@ type Element struct {
 
 	RowBytes int
 	Graphic  []byte
+
+	// Serial makes Text change from one ^PQ copy to the next (^SN, ^SF).
+	Serial *Serial
+}
+
+// Serial says how a field's data advances on each printed copy.
+type Serial struct {
+	// Numbered is ^SN: the trailing digits of the data count by Step.
+	Numbered     bool
+	Step         int
+	LeadingZeros bool
+	// Mask and Increment are ^SF: Increment is added to the data positions
+	// the mask covers, right-aligned, each position in the base its mask
+	// character names.
+	Mask      string
+	Increment string
 }
 
 // Label is one ^XA … ^XZ format.

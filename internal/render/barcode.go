@@ -100,12 +100,21 @@ func scaleLinear(src image.Image, module, height int) *image.Paletted {
 		module = 1
 	}
 	modules := max(src.Bounds().Dx(), 1)
-	quiet := 10 * module
+	// A printer starts the first bar at the field origin and prints nothing
+	// for the spaces, so there is no quiet zone and no white fill: the label
+	// designer leaves that room.
 	body := scaleOpaque(src, modules*module, height)
-	img := newSprite(body.Bounds().Dx()+quiet*2, height)
-	fillWhite(img)
-	blitSprite(img, body, quiet, 0)
-	return img
+	clearWhite(body)
+	return body
+}
+
+// clearWhite makes white dots transparent, the way spaces print no ink.
+func clearWhite(img *image.Paletted) {
+	for i, pix := range img.Pix {
+		if pix == pixWhite {
+			img.Pix[i] = pixSkip
+		}
+	}
 }
 
 func scaleQR(src image.Image, module, mag int) *image.Paletted {
@@ -141,7 +150,6 @@ func addInterpretation(bar *image.Paletted, text string, module int, above bool,
 	lw, lh := line.Bounds().Dx(), line.Bounds().Dy()
 	w := max(lw, bw)
 	img := newSprite(w, bh+gap+lh)
-	fillWhite(img)
 	bx := (w - bw) / 2
 	tx := (w - lw) / 2
 	if above {
