@@ -35,6 +35,23 @@ func drawBox(dst *image.Paletted, el model.Element) {
 		filled = true
 	}
 	ink := inkIndex(el.Black)
+	if radius == 0 {
+		// Square corners: the box is at most four bands, filled a row at a
+		// time instead of testing every dot.
+		ox, oy := el.X, el.Y
+		if el.Typeset {
+			oy -= h - 1
+		}
+		if filled {
+			fillRect(dst, ox, oy, ox+w, oy+h, ink, el.Reverse)
+			return
+		}
+		fillRect(dst, ox, oy, ox+w, oy+t, ink, el.Reverse)
+		fillRect(dst, ox, oy+t+innerH, ox+w, oy+h, ink, el.Reverse)
+		fillRect(dst, ox, oy+t, ox+t, oy+t+innerH, ink, el.Reverse)
+		fillRect(dst, ox+t+innerW, oy+t, ox+w, oy+t+innerH, ink, el.Reverse)
+		return
+	}
 	fillClipped(dst, el, w, h, func(x, y int) bool {
 		if !inRound(x, y, w, h, radius) {
 			return false
@@ -78,6 +95,32 @@ func drawDiagonal(dst *image.Paletted, el model.Element) {
 // placeUnrotated places a sprite. inside reports whether a shape-local pixel
 // gets ink. Only pixels that land on the canvas are visited, so the cost and
 // memory stay bounded by the label size whatever the shape's declared size.
+// fillRect paints the canvas dots in [x0,x1)×[y0,y1) with ink, as paint
+// would one at a time. The canvas holds only 0 (white) and 1 (black).
+func fillRect(dst *image.Paletted, x0, y0, x1, y1 int, ink byte, reverse bool) {
+	r := image.Rect(x0, y0, x1, y1).Intersect(dst.Bounds())
+	if r.Empty() || ink == pixSkip || (reverse && ink != pixBlack) {
+		return
+	}
+	var v byte = 1
+	if ink == pixWhite {
+		v = 0
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		start := dst.PixOffset(r.Min.X, y)
+		row := dst.Pix[start : start+r.Dx()]
+		if reverse {
+			for i := range row {
+				row[i] ^= 1
+			}
+			continue
+		}
+		for i := range row {
+			row[i] = v
+		}
+	}
+}
+
 func fillClipped(dst *image.Paletted, el model.Element, w, h int, inside func(x, y int) bool, ink byte) {
 	ox, oy := el.X, el.Y
 	if el.Typeset {

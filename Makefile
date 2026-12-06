@@ -1,4 +1,4 @@
-.PHONY: build run test lint golden docker-build docker-run fuzz
+.PHONY: build run test bench lint golden docker-build docker-run fuzz
 
 build:
 	go build -trimpath -o bin/zplstudio ./cmd/zplstudio
@@ -8,6 +8,10 @@ run: build
 
 test:
 	go test -race ./...
+
+# Renders each example as /v1/render does, alone and on every core at once.
+bench:
+	go test ./internal/render -run '^$$' -bench Examples -benchmem
 
 # Pinned to the same versions CI uses; `go run` fetches them on first use.
 STATICCHECK = honnef.co/go/tools/cmd/staticcheck@2026.2.2

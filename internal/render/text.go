@@ -6,6 +6,8 @@ import (
 	"image/draw"
 	"math"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -14,6 +16,10 @@ import (
 	"github.com/eduardomedina230/zplstudio/internal/model"
 )
 
+// withFace runs fn with a face of px dots per em. A face is not safe for
+// concurrent use, but the font under it is, so concurrent renders each take
+// their own face. Faces are pooled by size: building one costs more than
+// drawing a short line with it, and a label uses only a few sizes.
 func withFace(px float64, fn func(font.Face) error) error {
 	fnt, err := loadFont()
 	if err != nil {
@@ -25,8 +31,13 @@ func withFace(px float64, fn func(font.Face) error) error {
 	if px > 2000 {
 		px = 2000
 	}
-	faceMu.Lock()
-	defer faceMu.Unlock()
+	pool := facePool(px)
+	if pool != nil {
+		if face, ok := pool.Get().(font.Face); ok {
+			defer pool.Put(face)
+			return fn(face)
+		}
+	}
 	face, err := opentype.NewFace(fnt, &opentype.FaceOptions{
 		Size:    px,
 		DPI:     72,
@@ -35,8 +46,37 @@ func withFace(px float64, fn func(font.Face) error) error {
 	if err != nil {
 		return err
 	}
-	defer closeFace(face)
+	if pool != nil {
+		defer pool.Put(face)
+	} else {
+		defer closeFace(face)
+	}
 	return fn(face)
+}
+
+// maxFaceSizes caps how many face sizes are pooled, so input with thousands
+// of distinct font heights cannot grow the cache without bound. Sizes past
+// the cap get a face of their own on each call.
+const maxFaceSizes = 256
+
+var (
+	facePools     sync.Map // math.Float64bits(px) -> *sync.Pool
+	facePoolCount atomic.Int32
+)
+
+func facePool(px float64) *sync.Pool {
+	key := math.Float64bits(px)
+	if p, ok := facePools.Load(key); ok {
+		return p.(*sync.Pool)
+	}
+	if facePoolCount.Load() >= maxFaceSizes {
+		return nil
+	}
+	p, loaded := facePools.LoadOrStore(key, new(sync.Pool))
+	if !loaded {
+		facePoolCount.Add(1)
+	}
+	return p.(*sync.Pool)
 }
 
 func closeFace(face font.Face) {

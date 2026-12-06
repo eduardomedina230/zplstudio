@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"sync"
 
 	"github.com/eduardomedina230/zplstudio/internal/model"
 )
@@ -363,10 +364,25 @@ func oversized(w, h int) bool {
 	return w > 0 && h > 0 && w*h > maxPixels
 }
 
+// pngBuffers reuses the encoder's scratch buffers across labels and requests.
+var pngBuffers = &pngBufferPool{}
+
+type pngBufferPool struct{ p sync.Pool }
+
+func (b *pngBufferPool) Get() *png.EncoderBuffer {
+	if e, ok := b.p.Get().(*png.EncoderBuffer); ok {
+		return e
+	}
+	return nil
+}
+
+func (b *pngBufferPool) Put(e *png.EncoderBuffer) { b.p.Put(e) }
+
 // EncodePNG writes a deterministic PNG. Two-color palettes are stored as 1-bit.
 func EncodePNG(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	enc := png.Encoder{BufferPool: pngBuffers}
+	if err := enc.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

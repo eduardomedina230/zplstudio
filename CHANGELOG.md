@@ -11,6 +11,7 @@
 - An empty parameter, as in `^FO,50` or `^BQ,2,10`, keeps its place, so the parameters after it are no longer read one slot early. An invalid barcode orientation such as `^BCE` warns and no longer drops the height that follows it.
 - QR field data loses its first three characters, as on a printer: they are the `QA,`-style header even when they are not a valid one, so data such as `pqtMTY01…` encodes `MTY01…`. Without a valid level in the header, `^BQ`'s level or `Q` applies (it was `M`). QR codes sit on the field origin with no quiet zone, so a magnified QR no longer runs into its neighbors.
 - Fixed-pitch fonts A–H center each glyph in its cell, so narrow letters such as I no longer leave gaps (`CI RCUI TO` reads `CIRCUITO`).
+- Concurrent renders no longer wait on one another to draw text: font faces are pooled per size instead of built under a global lock. On an 8-core machine a real 3-page shipping label goes from about 35 to 90 renders a second, and the output is unchanged. Square boxes fill a row at a time. `make bench` renders the examples alone and in parallel.
 - ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
 
 ## 0.1.0 — 2026-12-04

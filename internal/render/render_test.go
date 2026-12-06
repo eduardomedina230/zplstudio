@@ -403,3 +403,58 @@ func TestQRStartsAtOriginWithoutQuietZone(t *testing.T) {
 		t.Fatalf("QR spans %d,%d..%d,%d, want 40,30..123,113", x0, y0, x1, y1)
 	}
 }
+
+// TestSquareBoxFastPathMatchesDotByDot checks the row fill for square boxes
+// against the dot-by-dot shape test, across sizes, clipping, reverse, and
+// typeset origins.
+func TestSquareBoxFastPathMatchesDotByDot(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		for _, typeset := range []bool{false, true} {
+			for _, black := range []bool{true, false} {
+				for _, c := range []struct{ x, y, w, h, t int }{
+					{5, 5, 20, 10, 2}, {0, 0, 3, 3, 1}, {-4, -3, 12, 9, 3},
+					{30, 20, 15, 15, 7}, {10, 10, 0, 8, 2}, {10, 10, 8, 0, 9},
+					{35, 25, 40, 40, 1}, {2, 2, 6, 6, 3}, {1, 1, 0, 0, 0},
+				} {
+					el := model.Element{
+						Kind: model.KindBox, X: c.x, Y: c.y, Width: c.w, Height: c.h,
+						Thickness: c.t, Black: black, Reverse: reverse, Typeset: typeset,
+					}
+					got := newCanvas(40, 30)
+					want := newCanvas(40, 30)
+					// A pattern underneath shows what reverse and white ink do.
+					for i := range got.Pix {
+						got.Pix[i] = byte(i % 3 % 2)
+						want.Pix[i] = got.Pix[i]
+					}
+					drawBox(got, el)
+					drawBoxDotByDot(want, el)
+					if !bytes.Equal(got.Pix, want.Pix) {
+						t.Fatalf("box %+v reverse=%v typeset=%v black=%v differs", c, reverse, typeset, black)
+					}
+				}
+			}
+		}
+	}
+}
+
+// drawBoxDotByDot is drawBox for square corners without the fast path.
+func drawBoxDotByDot(dst *image.Paletted, el model.Element) {
+	w, h, t := el.Width, el.Height, max(el.Thickness, 1)
+	switch {
+	case w <= 0 && h <= 0:
+		w, h = t, t
+	case w <= 0:
+		w = t
+	case h <= 0:
+		h = t
+	}
+	innerW, innerH := w-2*t, h-2*t
+	filled := t >= w || t >= h || innerW <= 0 || innerH <= 0
+	fillClipped(dst, el, w, h, func(x, y int) bool {
+		if !inRound(x, y, w, h, 0) {
+			return false
+		}
+		return filled || !inRound(x-t, y-t, innerW, innerH, 0)
+	}, inkIndex(el.Black))
+}

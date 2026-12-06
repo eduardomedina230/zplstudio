@@ -28,7 +28,6 @@ var (
 	fontOnce sync.Once
 	embedded *opentype.Font
 	embedErr error
-	faceMu   sync.Mutex
 
 	ratioOnce sync.Once
 	capPerEm  = 0.7
