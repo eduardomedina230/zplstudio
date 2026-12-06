@@ -81,13 +81,15 @@ type Element struct {
 	Rounding  int
 	RightLean bool
 
-	Symbology       Symbology
-	ModuleWidth     int
-	Ratio           float64
-	BarHeight       int
-	Interpret       bool
-	InterpretAbove  bool
-	CheckDigit      bool
+	Symbology      Symbology
+	ModuleWidth    int
+	Ratio          float64
+	BarHeight      int
+	Interpret      bool
+	InterpretAbove bool
+	CheckDigit     bool
+	// Code128Mode is the ^BC mode: 'N' (or 0), 'U', 'A', or 'D'.
+	Code128Mode     byte
 	Magnification   int
 	ErrorCorrection byte
 	QRModel         int

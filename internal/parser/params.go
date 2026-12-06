@@ -64,6 +64,10 @@ func (p *scanner) integer() (int, bool) {
 	p.s = strings.TrimLeft(p.s, " \t")
 	n, rest, ok := leadingInt(p.s)
 	if !ok {
+		if strings.HasPrefix(p.s, ",") {
+			// An empty parameter keeps its default and still takes its place.
+			p.skipSep()
+		}
 		return 0, false
 	}
 	p.s = rest
@@ -82,6 +86,10 @@ func (p *scanner) float() (float64, bool) {
 	p.s = strings.TrimLeft(p.s, " \t")
 	n, rest, ok := leadingFloat(p.s)
 	if !ok {
+		if strings.HasPrefix(p.s, ",") {
+			// An empty parameter keeps its default and still takes its place.
+			p.skipSep()
+		}
 		return 0, false
 	}
 	p.s = rest
@@ -107,9 +115,33 @@ func (p *scanner) yesNo() (bool, bool) {
 		p.s = p.s[1:]
 		p.skipSep()
 		return c == 'Y' || c == 'y', true
+	case ',':
+		// An empty parameter keeps its default and still takes its place.
+		p.skipSep()
+		return false, false
 	default:
 		return false, false
 	}
+}
+
+// letter reads a one-letter parameter, uppercased, and moves past it.
+// An empty parameter returns 0.
+func (p *scanner) letter() byte {
+	p.s = strings.TrimLeft(p.s, " \t")
+	if p.s == "" {
+		return 0
+	}
+	c := p.s[0]
+	if c == ',' {
+		p.skipSep()
+		return 0
+	}
+	p.s = p.s[1:]
+	p.skipSep()
+	if c >= 'a' && c <= 'z' {
+		c -= 'a' - 'A'
+	}
+	return c
 }
 
 func (p *scanner) justify() (model.Justify, bool) {

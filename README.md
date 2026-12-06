@@ -80,6 +80,7 @@ Font 0 is ZPL Studio Condensed, built from Barlow Condensed Bold (OFL). Its adva
 | --- | --- |
 | `^XA` `^XZ` `^FO` `^FT` `^FD` `^FS` `^FH` `^FR` `^FB` | supported |
 | `^FW` `^LH` `^LR` `^PW` `^LL` `^FX` `^CC` `~CC` `^CT` `~CT` | supported |
+| `^PR` `^MD` `~SD` `^MM` `^MN` `^MT` `^JU` (printer settings, accepted and ignored) | supported |
 | `^GB` `^GC` `^GD` | supported |
 | `^FM` `^CI` `^CF` `^A0` `^A@` `^AA`–`^AH` `^BY` `^BC` `^B3` `^BE` `^BQ` `^GF` `^SN` `^SF` `^PQ` | partial |
 | DataMatrix, PDF417, MaxiCode, `~DG` / `^XG` | planned |

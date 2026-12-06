@@ -474,3 +474,41 @@ func TestEscapedCopiedZPLIsUnescaped(t *testing.T) {
 		t.Fatalf("literal backslash-n in multi-line ZPL changed: %q", kept.Labels[0].Elements[0].Text)
 	}
 }
+
+func TestPrinterSettingsAreAcceptedSilently(t *testing.T) {
+	res := Parse("~SD15^XA^PR8,D,A^MD10^MMT^MNY^MTD^FO1,1^GB5,5^FS^JUS^XZ")
+	if len(res.Warnings) != 0 {
+		t.Fatalf("printer settings should not warn: %+v", res.Warnings)
+	}
+	if len(res.Labels) != 1 || len(res.Labels[0].Elements) != 1 {
+		t.Fatalf("labels: %+v", res.Labels)
+	}
+}
+
+func TestCode128ModeIsParsed(t *testing.T) {
+	res := Parse("^XA^BCN,50,Y,N,N,A^FD123456^FS^BCN,50,N,N,,D^FD(01)123^FS^BCN,50^FDX^FS^XZ")
+	els := res.Labels[0].Elements
+	if els[0].Code128Mode != 'A' || els[1].Code128Mode != 'D' || els[2].Code128Mode != 0 {
+		t.Fatalf("modes %q %q %q", els[0].Code128Mode, els[1].Code128Mode, els[2].Code128Mode)
+	}
+	if els[1].Interpret || els[1].CheckDigit {
+		t.Fatalf("an empty check-digit parameter should keep the later ones in place: %+v", els[1])
+	}
+}
+
+func TestEmptyParametersKeepTheirPlace(t *testing.T) {
+	res := Parse("^XA^FO,50^GB5,5^FS^FO10,10^BQ,2,7^FDQA,HI^FS^FO10,10^BCE,95,N,N,,^FD1^FS^XZ")
+	els := res.Labels[0].Elements
+	if els[0].X != 0 || els[0].Y != 50 {
+		t.Fatalf("^FO,50 placed the box at %d,%d", els[0].X, els[0].Y)
+	}
+	if els[1].QRModel != 2 || els[1].Magnification != 7 {
+		t.Fatalf("^BQ,2,7 gave model %d magnification %d", els[1].QRModel, els[1].Magnification)
+	}
+	if els[2].BarHeight != 95 || els[2].Interpret {
+		t.Fatalf("^BCE,95,N should keep height 95 and no interpretation line: %+v", els[2])
+	}
+	if !hasWarning(res, `orientation "E"`) {
+		t.Fatalf("expected a warning for orientation E: %+v", res.Warnings)
+	}
+}

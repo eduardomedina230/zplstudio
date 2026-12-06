@@ -6,6 +6,9 @@
 - Font 0 is sized like a Zebra's: capitals fill 72% of the cell height and start at the `^FO` origin, in every rotation. Text used to come out about a fifth smaller and sit a few dots low. Small text is binarized at 50% gray, so it no longer looks smudged. Advance widths are fitted per character class to a reference render, so lines come within about 4% of a Zebra's width and the hyphen prints as a spaced dash.
 - `^SN`, `^SF`, and `^PQ`: a label with serialized fields is drawn once per `^PQ` copy (up to 50), with counters and barcode data advancing on each, so a "001/002" package label also shows its "002/002" copy.
 - Linear barcodes start at the field origin with no quiet zone, as on a printer. They used to sit 10 modules to the right (or below, when rotated) and paint white over whatever was beside them; bar spaces now print nothing.
+- Code 128 is encoded the way a Zebra does it. In `^BC` mode `N`, the default, the symbol stays in subset B unless the data has invocation codes (`>;`, `>5`, `>8`, …), which are now honored and left out of the interpretation line. Mode `A` optimizes, and mode `D` draws GS1-128. Both barcodes of a real shipping label now match a reference render dot for dot. Numeric data in mode `N` comes out wider than before, as it does on a printer.
+- Printer settings `^PR`, `^MD`, `~SD`, `^MM`, `^MN`, `^MT`, and `^JU` are accepted without a warning.
+- An empty parameter, as in `^FO,50` or `^BQ,2,10`, keeps its place, so the parameters after it are no longer read one slot early. An invalid barcode orientation such as `^BCE` warns and no longer drops the height that follows it.
 - ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
 
 ## 0.1.0 — 2026-12-04

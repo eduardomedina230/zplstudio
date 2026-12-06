@@ -6,7 +6,6 @@ import (
 	"unicode"
 
 	"github.com/boombuler/barcode"
-	"github.com/boombuler/barcode/code128"
 	"github.com/boombuler/barcode/code39"
 	"github.com/boombuler/barcode/ean"
 	"github.com/boombuler/barcode/qr"
@@ -51,18 +50,33 @@ func drawBarcode(dst *image.Paletted, el model.Element) []model.Warning {
 	return warns
 }
 
-func encodeBarcode(el model.Element) (barcode.Barcode, string, []model.Warning) {
+func encodeBarcode(el model.Element) (image.Image, string, []model.Warning) {
+	fail := func(err error) (image.Image, string, []model.Warning) {
+		return nil, "", []model.Warning{{Command: el.Command, Position: el.Position, Message: err.Error()}}
+	}
+	if el.Symbology == model.SymCode128 {
+		values, human, err := encodeCode128(el.Text, el.Code128Mode)
+		if err != nil {
+			return fail(err)
+		}
+		var warns []model.Warning
+		if el.CheckDigit {
+			warns = append(warns, model.Warning{
+				Command: el.Command, Position: el.Position,
+				Message: "Code 128 UCC check digit is parsed and not applied",
+			})
+		}
+		if el.Code128Mode == 'U' {
+			warns = append(warns, model.Warning{
+				Command: el.Command, Position: el.Position,
+				Message: "Code 128 mode U is drawn as mode A, without the UCC case rules",
+			})
+		}
+		return code128Image(values), human, warns
+	}
 	var bc barcode.Barcode
 	var err error
 	switch el.Symbology {
-	case model.SymCode128:
-		bc, err = code128.Encode(el.Text)
-		if err == nil && el.CheckDigit {
-			return bc, el.Text, []model.Warning{{
-				Command: el.Command, Position: el.Position,
-				Message: "Code 128 UCC check digit is parsed and not applied",
-			}}
-		}
 	case model.SymCode39:
 		bc, err = code39.Encode(el.Text, el.CheckDigit, needsFullASCII(el.Text))
 	case model.SymEAN13:
@@ -72,12 +86,11 @@ func encodeBarcode(el model.Element) (barcode.Barcode, string, []model.Warning) 
 	default:
 		err = errUnknownSym
 	}
-	if err != nil || bc == nil {
-		msg := "barcode data could not be encoded"
-		if err != nil {
-			msg = err.Error()
-		}
-		return nil, "", []model.Warning{{Command: el.Command, Position: el.Position, Message: msg}}
+	if err == nil && bc == nil {
+		err = errString("barcode data could not be encoded")
+	}
+	if err != nil {
+		return fail(err)
 	}
 	human := bc.Content()
 	if human == "" {

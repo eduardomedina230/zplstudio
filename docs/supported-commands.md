@@ -8,6 +8,8 @@ Status values:
 
 Unknown commands never abort the label. A warning is `{command, position, message}`.
 
+Parameters are positional, as on a printer: an empty one (`^FO,50`, `^BQ,2,10`) keeps its default and the ones after it stay in place.
+
 ## Label structure
 
 | Command | Status | Notes |
@@ -18,6 +20,7 @@ Unknown commands never abort the label. A warning is `{command, position, messag
 | `^LH` | supported | Label home. Added to later field origins. |
 | `^LR` | supported | `Y` or an empty parameter acts like `^FR` on the current field and every later one, until `^LRN`. Fields drawn before it are not inverted, so text followed by `^LRY` and a filled `^GB` comes out white on black. |
 | `^FX` | supported | Comment. Ignored. |
+| `^PR` `^MD` `~SD` `^MM` `^MN` `^MT` `^JU` | supported | Printer settings (speed, darkness, media handling, saving the configuration). They do not change which dots print, so they are accepted without a warning and ignored. |
 | `^CI` | partial | `28` selects UTF-8, so á, é, and ñ in the source render as themselves. Any other value is treated as ISO-8859-1. Named code pages are planned. |
 | `^CC` `~CC` `^CT` `~CT` | supported | Change the caret or tilde prefix to one byte. The new character is stored and later commands use it. A missing character warns. |
 
@@ -59,7 +62,7 @@ As on a printer, a linear barcode's first bar sits on the field origin and no qu
 | Command | Status | Notes |
 | --- | --- | --- |
 | `^BY` | partial | Module width and bar height are used. The ratio is stored. The Code 39 encoder keeps its own ratio. |
-| `^BC` | partial | Code 128. Orientation, height, and the interpretation line (`Y`/`N`, above or below) are used. The UCC check-digit flag is parsed; `Y` warns and the extra digit is not applied. Mode is not switched. |
+| `^BC` | partial | Code 128. Orientation, height, interpretation line (`Y`/`N`, above or below), and mode are used. Mode `N` (the default) works like a printer: subset B unless the data has invocation codes — `>9` `>:` `>;` start in A, B, or C; `>5` `>6` `>7` switch to C, B, or A (`>6` is FNC4 in B, `>7` in A); `>8` is FNC1; `>0` is `>`; `>=` is `~`; `>1`–`>4` are DEL, FNC3, FNC2, and SHIFT. A lone digit or a letter in subset C switches to B. Invocation codes are left out of the interpretation line. Mode `A` picks subsets itself (C for runs of 4+ digits at an end, 6+ in the middle). Mode `D` is GS1-128: a leading FNC1, parentheses and spaces left out of the bars and kept in the interpretation line. Mode `U` is drawn as `A` with a warning. The UCC check-digit flag is parsed; `Y` warns and the extra digit is not applied. An unknown orientation letter warns and keeps the later parameters in place. |
 | `^B3` | partial | Code 39. Orientation, check digit, height, and interpretation line are used. Full ASCII is selected only when the data needs it. |
 | `^BE` | partial | EAN-13. Orientation, height, and interpretation line are used. |
 | `^BQ` | partial | QR model 2. Magnification, or `^BY` module width when magnification is omitted. Error correction comes from a field prefix such as `QA,` or `MA,` and overrides the `^BQ` parameter. Other models warn and are drawn as model 2. Mask is ignored. |

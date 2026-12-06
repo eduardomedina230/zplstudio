@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/eduardomedina230/zplstudio/internal/model"
@@ -99,6 +100,7 @@ type parser struct {
 	interpret              bool
 	interpretAbove         bool
 	checkDigit             bool
+	code128Mode            byte
 	magnification          int
 	qrModel                int
 	qrEC                   byte
@@ -173,6 +175,11 @@ func (p *parser) dispatch(tok token, name string) {
 		p.cmdCF(tok, name)
 	case "FX":
 		// Comment. The command is recorded and otherwise ignored.
+	case "PR", "MD", "SD", "MM", "MN", "MT", "JU":
+		// Printer settings: print speed (^PR), darkness (^MD, ~SD), media
+		// handling (^MM, ^MN, ^MT), and saving the configuration (^JU).
+		// They change how a printer feeds and burns the label, not which
+		// dots it prints, so the preview accepts them without a warning.
 	case "GB":
 		p.cmdGB(tok, name)
 	case "GC":
@@ -256,6 +263,7 @@ func (p *parser) resetField() {
 	p.interpret = false
 	p.interpretAbove = false
 	p.checkDigit = false
+	p.code128Mode = 0
 	p.magnification = 0
 	p.qrModel = 0
 	p.qrEC = 0
@@ -644,7 +652,7 @@ func (p *parser) cmdBC(tok token, name string) {
 	sc := p.scan(tok)
 	p.sym = model.SymCode128
 	p.pending = model.KindBarcode
-	p.applyLinearOrient(sc)
+	p.applyLinearOrient(sc, name, tok.pos)
 	if h, ok := sc.integer(); ok && h > 0 {
 		p.barHeight = h
 	}
@@ -658,6 +666,12 @@ func (p *parser) cmdBC(tok token, name string) {
 	if yn, ok := sc.yesNo(); ok {
 		p.checkDigit = yn
 	}
+	switch m := sc.letter(); m {
+	case 0, 'N', 'U', 'A', 'D':
+		p.code128Mode = m
+	default:
+		p.warn(name, tok.pos, fmt.Sprintf("Code 128 mode %q is not N, U, A, or D; N is used", m))
+	}
 	p.remember(name, tok.pos)
 }
 
@@ -665,7 +679,7 @@ func (p *parser) cmdB3(tok token, name string) {
 	sc := p.scan(tok)
 	p.sym = model.SymCode39
 	p.pending = model.KindBarcode
-	p.applyLinearOrient(sc)
+	p.applyLinearOrient(sc, name, tok.pos)
 	if yn, ok := sc.yesNo(); ok {
 		p.checkDigit = yn
 	}
@@ -686,7 +700,7 @@ func (p *parser) cmdBE(tok token, name string) {
 	sc := p.scan(tok)
 	p.sym = model.SymEAN13
 	p.pending = model.KindBarcode
-	p.applyLinearOrient(sc)
+	p.applyLinearOrient(sc, name, tok.pos)
 	if h, ok := sc.integer(); ok && h > 0 {
 		p.barHeight = h
 	}
@@ -704,7 +718,7 @@ func (p *parser) cmdBQ(tok token, name string) {
 	sc := p.scan(tok)
 	p.sym = model.SymQR
 	p.pending = model.KindBarcode
-	p.applyLinearOrient(sc)
+	p.applyLinearOrient(sc, name, tok.pos)
 	if modelN, ok := sc.integer(); ok {
 		p.qrModel = modelN
 		if modelN != 0 && modelN != 2 {
@@ -723,11 +737,24 @@ func (p *parser) cmdBQ(tok token, name string) {
 	p.remember(name, tok.pos)
 }
 
-func (p *parser) applyLinearOrient(sc *scanner) {
+func (p *parser) applyLinearOrient(sc *scanner, name string, pos int) {
 	if o, ok := sc.orientation(); ok {
 		p.fieldOrient = o
 		p.fieldOrientSet = true
+		return
 	}
+	// An unknown letter still fills the orientation slot, so the height and
+	// the other parameters after it stay in place.
+	rest := sc.rest()
+	if rest == "" || rest[0] == ',' || (rest[0] >= '0' && rest[0] <= '9') {
+		if rest != "" && rest[0] == ',' {
+			sc.skipSep()
+		}
+		return
+	}
+	bad, after, _ := strings.Cut(rest, ",")
+	sc.s = after
+	p.warn(name, pos, fmt.Sprintf("orientation %q is not N, R, I, or B; the ^FW default is used", bad))
 }
 
 func (p *parser) cmdGF(tok token, name string) {
@@ -822,6 +849,7 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		el.Interpret = p.interpret
 		el.InterpretAbove = p.interpretAbove
 		el.CheckDigit = p.checkDigit
+		el.Code128Mode = p.code128Mode
 		el.Magnification = p.magnification
 		el.QRModel = p.qrModel
 		if p.sym == model.SymQR {
