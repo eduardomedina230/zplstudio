@@ -137,13 +137,12 @@ func scaleQR(src image.Image, module, mag int) *image.Paletted {
 	if mag < 1 {
 		mag = 1
 	}
+	// As with linear symbols, the printer puts the first module on the field
+	// origin and draws no quiet zone; light modules print nothing.
 	modules := max(src.Bounds().Dx(), 1)
-	quiet := 4 * mag
 	body := scaleOpaque(src, modules*mag, modules*mag)
-	img := newSprite(body.Bounds().Dx()+quiet*2, body.Bounds().Dy()+quiet*2)
-	fillWhite(img)
-	blitSprite(img, body, quiet, quiet)
-	return img
+	clearWhite(body)
+	return body
 }
 
 func addInterpretation(bar *image.Paletted, text string, module int, above bool, el model.Element) *image.Paletted {

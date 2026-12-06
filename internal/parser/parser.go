@@ -853,16 +853,9 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		el.Magnification = p.magnification
 		el.QRModel = p.qrModel
 		if p.sym == model.SymQR {
-			level, payload := splitQR(p.data)
-			if p.qrEC != 0 {
-				level = p.qrEC
-			}
-			// Field-data prefix wins when it is present, which splitQR reports
-			// by returning a level only for a prefixed payload. Re-split so an
-			// explicit "QA," prefix overrides the ^BQ parameter.
-			if prefixed, body, ok := explicitQR(p.data); ok {
-				level = prefixed
-				payload = body
+			level, payload, warn := qrFieldData(p.data, p.qrEC)
+			if warn != "" {
+				p.warn("^BQ", pos, warn)
 			}
 			el.ErrorCorrection = level
 			el.Text = payload
@@ -913,14 +906,4 @@ func (p *parser) build(pos int) (model.Element, bool) {
 		el.Block = p.block
 		return el, true
 	}
-}
-
-func explicitQR(data string) (byte, string, bool) {
-	if len(data) >= 4 && data[2] == ',' && isQRLevel(data[0]) && isQRMode(data[1]) {
-		return data[0], data[3:], true
-	}
-	if len(data) >= 3 && data[1] == ',' && isQRLevel(data[0]) {
-		return data[0], data[2:], true
-	}
-	return 0, "", false
 }

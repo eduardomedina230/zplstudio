@@ -9,6 +9,8 @@
 - Code 128 is encoded the way a Zebra does it. In `^BC` mode `N`, the default, the symbol stays in subset B unless the data has invocation codes (`>;`, `>5`, `>8`, …), which are now honored and left out of the interpretation line. Mode `A` optimizes, and mode `D` draws GS1-128. Both barcodes of a real shipping label now match a reference render dot for dot. Numeric data in mode `N` comes out wider than before, as it does on a printer.
 - Printer settings `^PR`, `^MD`, `~SD`, `^MM`, `^MN`, `^MT`, and `^JU` are accepted without a warning.
 - An empty parameter, as in `^FO,50` or `^BQ,2,10`, keeps its place, so the parameters after it are no longer read one slot early. An invalid barcode orientation such as `^BCE` warns and no longer drops the height that follows it.
+- QR field data loses its first three characters, as on a printer: they are the `QA,`-style header even when they are not a valid one, so data such as `pqtMTY01…` encodes `MTY01…`. Without a valid level in the header, `^BQ`'s level or `Q` applies (it was `M`). QR codes sit on the field origin with no quiet zone, so a magnified QR no longer runs into its neighbors.
+- Fixed-pitch fonts A–H center each glyph in its cell, so narrow letters such as I no longer leave gaps (`CI RCUI TO` reads `CIRCUITO`).
 - ZPL copied from JSON or a log, on one line with literal `\n` sequences and optionally wrapped in quotes, is unescaped before parsing instead of rendering as garbage. A warning says it happened.
 
 ## 0.1.0 — 2026-12-04

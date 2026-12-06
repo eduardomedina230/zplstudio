@@ -22,8 +22,8 @@ func TestSerialCopiesCountPerCopy(t *testing.T) {
 		t.Fatalf("got %d labels, want 2 copies; warnings %+v", len(res.Labels), res.Warnings)
 	}
 	want := [][]string{
-		{"pqtMTY01WE0A25557002001", "MTY01WE0A25557002001", "001", "002"},
-		{"pqtMTY01WE0A25557002002", "MTY01WE0A25557002002", "002", "002"},
+		{"MTY01WE0A25557002001", "MTY01WE0A25557002001", "001", "002"},
+		{"MTY01WE0A25557002002", "MTY01WE0A25557002002", "002", "002"},
 	}
 	for i, label := range res.Labels {
 		for j, el := range label.Elements {

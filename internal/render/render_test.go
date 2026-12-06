@@ -383,3 +383,23 @@ func inkBounds(img image.Image) (x0, y0, x1, y1 int) {
 	}
 	return x0, y0, x1, y1
 }
+
+func TestFixedPitchGlyphsAreCentered(t *testing.T) {
+	// In font D (18×10 cells) a narrow I sits in the middle of its cell, so
+	// "II" leaves an even gap, not one stuck to the right.
+	img := mustOne(t, "^XA^PW200^LL60^FO0,0^ADN,36,20^FDI^FS^XZ")
+	x0, _, x1, _ := inkBounds(img)
+	mid := (x0 + x1) / 2
+	if mid < 8 || mid > 11 {
+		t.Fatalf("I spans x=%d..%d in a 20-dot cell, want it centered near 10", x0, x1)
+	}
+}
+
+func TestQRStartsAtOriginWithoutQuietZone(t *testing.T) {
+	img := mustOne(t, "^XA^PW300^LL300^FO40,30^BQN,2,4^FDQA,HELLO^FS^XZ")
+	x0, y0, x1, y1 := inkBounds(img)
+	// Version 1 is 21 modules: a finder pattern sits on each corner but one.
+	if x0 != 40 || y0 != 30 || x1 != 40+21*4-1 || y1 != 30+21*4-1 {
+		t.Fatalf("QR spans %d,%d..%d,%d, want 40,30..123,113", x0, y0, x1, y1)
+	}
+}

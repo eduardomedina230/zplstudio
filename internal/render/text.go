@@ -357,7 +357,10 @@ func rasterMono(cellH, cellW int, text string) (*image.Paletted, int, error) {
 			if glyph.Bounds().Dx() > cellW {
 				glyph = scaleSprite(glyph, cellW, glyph.Bounds().Dy())
 			}
-			blitSprite(img, glyph, i*cellW, 0)
+			// Fixed-pitch printer fonts center each glyph in its cell, so a
+			// narrow I does not leave a gap after it.
+			left, right := inkSpan(glyph)
+			blitSprite(img, glyph, i*cellW+(cellW-(right-left))/2-left, 0)
 		}
 		return nil
 	})
@@ -425,6 +428,25 @@ func rasterFace(face font.Face, scaleX float64, text string) (*image.Paletted, i
 		mask = scaleSprite(mask, newW, mask.Bounds().Dy())
 	}
 	return mask, ascent
+}
+
+// inkSpan is the first inked column and one past the last. A sprite with
+// no ink (a space) spans nothing.
+func inkSpan(img *image.Paletted) (left, right int) {
+	b := img.Bounds()
+	left, right = b.Dx(), 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if img.ColorIndexAt(x, y) == pixBlack {
+				left = min(left, x-b.Min.X)
+				right = max(right, x-b.Min.X+1)
+			}
+		}
+	}
+	if right == 0 {
+		return 0, 0
+	}
+	return left, right
 }
 
 func threshold(src *image.Gray) *image.Paletted {

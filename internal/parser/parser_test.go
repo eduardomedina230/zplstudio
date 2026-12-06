@@ -291,10 +291,29 @@ func TestBarcodes(t *testing.T) {
 }
 
 func TestQRWithoutPrefixUsesParameter(t *testing.T) {
-	res := Parse("^XA^BQN,2,3,H^FDpayload^FS^XZ")
+	// The printer always reads the first three characters as the header.
+	// "pqt" is not a valid one, so ^BQ's level H applies and "pqt" is dropped.
+	res := Parse("^XA^BQN,2,3,H^FDpqtpayload^FS^XZ")
 	el := res.Labels[0].Elements[0]
 	if el.Text != "payload" || el.ErrorCorrection != 'H' {
 		t.Fatalf("qr: %+v", el)
+	}
+	if !hasWarning(res, `"pqt"`) {
+		t.Fatalf("expected a header warning: %+v", res.Warnings)
+	}
+}
+
+func TestQRHeaderAndDefaults(t *testing.T) {
+	res := Parse("^XA^BQN,2,3^FDLA,hello^FS^BQN,2,3^FDxyzhello^FS^BQN,2,3^FDQM,N0123^FS^XZ")
+	els := res.Labels[0].Elements
+	if els[0].Text != "hello" || els[0].ErrorCorrection != 'L' {
+		t.Fatalf("LA,: %+v", els[0])
+	}
+	if els[1].Text != "hello" || els[1].ErrorCorrection != 'Q' {
+		t.Fatalf("an invalid header should default to Q: %+v", els[1])
+	}
+	if els[2].Text != "0123" {
+		t.Fatalf("manual numeric mode: %q", els[2].Text)
 	}
 }
 

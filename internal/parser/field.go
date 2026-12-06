@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -78,28 +79,43 @@ func hexVal(c byte) byte {
 	}
 }
 
-func splitQR(data string) (byte, string) {
-	if len(data) >= 4 && data[2] == ',' && isQRLevel(data[0]) && isQRMode(data[1]) {
-		return data[0], data[3:]
+// qrFieldData splits QR field data the way a printer does. Its first three
+// characters are a header — error correction level, input mode, and a comma,
+// as in "QA," — and are never encoded, even when they are not a valid header:
+// some senders put three throwaway letters there on purpose. The level comes
+// from the header when it is valid, else from ^BQ, else Q.
+func qrFieldData(data string, param byte) (level byte, payload, warn string) {
+	level = 'Q'
+	if param != 0 {
+		level = param
 	}
-	if len(data) >= 3 && data[1] == ',' && isQRLevel(data[0]) {
-		return data[0], data[2:]
+	if len(data) < 3 {
+		return level, "", "QR field data is shorter than its 3-character header (such as QA,)"
 	}
-	return 'M', data
+	if isQRLevel(data[0]) {
+		level = data[0]
+	}
+	payload = data[3:]
+	if data[2] != ',' {
+		warn = fmt.Sprintf("QR field data starts with %q, which the printer reads as its header (such as QA,) and does not encode", data[:3])
+	}
+	if data[1] == 'M' || data[1] == 'm' {
+		// Manual input names the character mode of the data that follows.
+		switch {
+		case strings.HasPrefix(payload, "N"), strings.HasPrefix(payload, "A"):
+			payload = payload[1:]
+		case len(payload) >= 5 && payload[0] == 'B':
+			payload = payload[5:]
+		default:
+			warn = "QR manual input mode is drawn as automatic"
+		}
+	}
+	return level, payload, warn
 }
 
 func isQRLevel(c byte) bool {
 	switch c {
 	case 'L', 'l', 'M', 'm', 'Q', 'q', 'H', 'h':
-		return true
-	default:
-		return false
-	}
-}
-
-func isQRMode(c byte) bool {
-	switch c {
-	case 'A', 'a', 'M', 'm':
 		return true
 	default:
 		return false
